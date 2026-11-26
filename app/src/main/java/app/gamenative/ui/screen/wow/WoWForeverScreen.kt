@@ -924,12 +924,24 @@ internal data class GpuProfile(
          */
         val ADRENO_85X = GpuProfile("System", "", "1280x720", "Adreno 850", "Adreno 850 or newer")
 
+        /**
+         * Adreno 750 (Snapdragon 8 Gen 3, e.g. Galaxy S24 Ultra): same driver and flags as the 740, since the bundled
+         * Turnip knows the chip. 720p like the other phone profiles: these phones have no fan and throttle at 1080p.
+         */
+        val ADRENO_750 = GpuProfile(DEFAULT_DRIVER, "noconform", "1280x720", "Adreno 750", "Snapdragon 8 Gen 3 / Adreno 750")
+
         fun detect(context: Context) = when {
             isMetaQuest3(Build.MANUFACTURER, Build.MODEL, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "") -> QUEST
             isAdreno85x(runCatching { GPUInformation.getRenderer(context) }.getOrNull().orEmpty()) -> ADRENO_85X
             isAdreno8xxDevice(context) -> ADRENO_8XX
+            isAdreno750Device(context) -> ADRENO_750
             isAdreno722(runCatching { GPUInformation.getRenderer(context) }.getOrNull().orEmpty()) -> ADRENO_722
             else -> ADRENO_740
+        }
+
+        private fun isAdreno750Device(context: Context): Boolean {
+            if (GPUInformation.isAdreno750(context)) return true
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.SOC_MODEL.contains("SM8650", ignoreCase = true)
         }
 
         private fun isAdreno8xxDevice(context: Context): Boolean = isAdreno8xx(
