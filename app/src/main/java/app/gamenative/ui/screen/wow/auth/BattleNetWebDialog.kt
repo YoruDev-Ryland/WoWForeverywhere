@@ -85,14 +85,17 @@ internal fun BattleNetWebDialog(
                     if (completed.compareAndSet(false, true)) errorCallback(message)
                 }
 
+                /** Hands over the ticket when [address] is the sign-in callback. Returns whether it was. */
+                private fun takeTicket(view: WebView, address: String): Boolean {
+                    val ticket = BrowserAuthUrl.ticket(address) ?: return false
+                    view.stopLoading()
+                    if (completed.compareAndSet(false, true)) ticketCallback(ticket) else ticket.fill(0)
+                    return true
+                }
+
                 private fun navigate(view: WebView, address: String): Boolean {
                     if (completed.get()) return true
-                    val ticket = BrowserAuthUrl.ticket(address)
-                    if (ticket != null) {
-                        view.stopLoading()
-                        if (completed.compareAndSet(false, true)) ticketCallback(ticket) else ticket.fill(0)
-                        return true
-                    }
+                    if (takeTicket(view, address)) return true
                     // WebView reports about:blank as a page start while it sets up; that isn't a navigation away.
                     if (address == "about:blank") return true
                     if (!BrowserAuthUrl.isNavigationUrl(address)) {
@@ -128,11 +131,21 @@ internal fun BattleNetWebDialog(
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame && !completed.get()) fail(view, context.getString(R.string.fw_browser_login_load_failed))
+                    if (!request.isForMainFrame || completed.get()) return
+                    // The callback address (http://localhost:0/?ST=...) is not a real server, so Chromium can report
+                    // it as a failed load instead of handing it to shouldOverrideUrlLoading. It carries the ticket
+                    // all the same, and passes the same strict check as any other navigation.
+                    if (takeTicket(view, request.url.toString())) return
+                    // The error code and name only, never the URL: they are what a bug report needs.
+                    BattleNetBrowserLogin.note("sign-in page failed to load: ${error.description}, code ${error.errorCode}")
+                    fail(view, context.getString(R.string.fw_browser_login_load_failed))
                 }
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-                    if (request.isForMainFrame && !completed.get()) fail(view, context.getString(R.string.fw_browser_login_page_failed))
+                    if (!request.isForMainFrame || completed.get()) return
+                    if (takeTicket(view, request.url.toString())) return
+                    BattleNetBrowserLogin.note("sign-in page returned HTTP ${errorResponse.statusCode}")
+                    fail(view, context.getString(R.string.fw_browser_login_page_failed))
                 }
             }
             loadUrl(url)
