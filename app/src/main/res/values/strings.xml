@@ -339,6 +339,8 @@
     <string name="thumbstick_buttons">Thumbstick Buttons</string>
     <string name="button_l3">L3 (Left Stick Click)</string>
     <string name="button_r3">R3 (Right Stick Click)</string>
+    <string name="button_paddle_c">Back paddle (Button C)</string>
+    <string name="button_paddle_z">Back paddle (Button Z)</string>
     <string name="left_stick_up">Left Stick Up</string>
     <string name="left_stick_down">Left Stick Down</string>
     <string name="left_stick_left">Left Stick Left</string>
