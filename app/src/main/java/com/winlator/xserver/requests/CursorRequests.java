@@ -56,7 +56,7 @@ public abstract class CursorRequests {
     public static void getPointerMapping(XClient client, XInputStream inputStream, XOutputStream outputStream) throws XRequestError, IOException {
         try (XStreamLock lock = outputStream.lock()) {
             // Fix scroll when using XInput2 extension
-            byte[] buttonsMap = { 1, 2, 3, 4, 5, 6, 7 };
+            byte[] buttonsMap = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
             int nElts = buttonsMap.length;
 
             int lengthUnits = (nElts + 3) / 4;

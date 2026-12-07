@@ -6,7 +6,9 @@ import java.util.ArrayList;
 
 public class Pointer {
     public enum Button {
-        BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, BUTTON_SCROLL_UP, BUTTON_SCROLL_DOWN, BUTTON_SCROLL_CLICK_LEFT, BUTTON_SCROLL_CLICK_RIGHT;
+        BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, BUTTON_SCROLL_UP, BUTTON_SCROLL_DOWN, BUTTON_SCROLL_CLICK_LEFT, BUTTON_SCROLL_CLICK_RIGHT,
+        // A mouse's side buttons: Wine passes X buttons 8 and 9 on as XBUTTON1/2, which WoW binds as Button4/5 (#99).
+        BUTTON_BACK, BUTTON_FORWARD;
 
         public byte code() {
             return (byte)(ordinal() + 1);

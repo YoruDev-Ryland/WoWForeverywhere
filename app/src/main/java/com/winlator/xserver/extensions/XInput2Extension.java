@@ -42,7 +42,7 @@ public class XInput2Extension implements Extension {
     private static final int XI_RawMotion_MASK  = 1 << 17;
     // advertise enough buttons to cover a normal mouse + wheel buttons
     private static final int RawMotion_XY_MASK = (1 << 0) | (1 << 1);
-    private static final int POINTER_BUTTON_COUNT = 7;
+    private static final int POINTER_BUTTON_COUNT = 9; // includes the side buttons, 8 and 9 (#99)
 
     private final List<Selection> selections = new CopyOnWriteArrayList<>();
 

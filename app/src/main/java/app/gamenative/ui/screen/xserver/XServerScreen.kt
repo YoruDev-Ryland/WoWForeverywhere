@@ -185,6 +185,7 @@ import com.winlator.xenvironment.components.VirGLRendererComponent
 import com.winlator.xenvironment.components.VortekRendererComponent
 import com.winlator.xenvironment.components.XServerComponent
 import com.winlator.xserver.Keyboard
+import com.winlator.xserver.Pointer
 import com.winlator.xserver.Property
 import com.winlator.xserver.ScreenInfo
 import com.winlator.xserver.ShmFramePacer
@@ -1499,7 +1500,23 @@ fun XServerScreen(
                 !keepPausedForEditor
         // logD("onKeyEvent(${it.event.device.sources})\n\tisGamepad: $isGamepad\n\tisKeyboard: $isKeyboard\n\t${it.event}")
 
-        if (waitingForManualResume) {
+        // Android turns a mouse's side buttons into Back and Forward keys, and Back opened the quick menu (#99).
+        // From a mouse they go to the game as its side buttons instead.
+        val mouseSideButton = when (it.event.keyCode) {
+            KeyEvent.KEYCODE_BACK -> Pointer.Button.BUTTON_BACK
+            KeyEvent.KEYCODE_FORWARD -> Pointer.Button.BUTTON_FORWARD
+            else -> null
+        }?.takeIf { !isGamepad && it.event.device?.supportsSource(InputDevice.SOURCE_MOUSE) == true }
+
+        if (mouseSideButton != null) {
+            val inGame = !waitingForManualResume && !showQuickMenu && !showElementEditor && !keepPausedForEditor && !isEditMode
+            when (it.event.action) {
+                KeyEvent.ACTION_DOWN -> if (inGame && it.event.repeatCount == 0) xServerView?.getxServer()?.injectPointerButtonPress(mouseSideButton)
+                // Always released, so a menu opening mid-press can't leave it held.
+                KeyEvent.ACTION_UP -> xServerView?.getxServer()?.injectPointerButtonRelease(mouseSideButton)
+            }
+            true
+        } else if (waitingForManualResume) {
             when (it.event.keyCode) {
                 KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_BUTTON_A,
