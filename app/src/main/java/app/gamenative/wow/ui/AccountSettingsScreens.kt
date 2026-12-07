@@ -306,6 +306,7 @@ fun SettingsScreen(
             ResolutionSection(launcher)
             GraphicsDriverSection(launcher)
             FrameGenerationSection()
+            PhysicalKeyboardSection()
             TroubleshootingSection(launcher, onOpenControllerTest)
             AddonModeSection(null, onOpenAddonMode, onDisableAddonMode)
         }
@@ -449,6 +450,28 @@ private fun FrameGenerationSection() {
             FwButton(stringResource(R.string.fw_choose_lossless_dll), { picker.launch(arrayOf("*/*")) }, kind = FwButtonKind.Ghost)
         }
         message?.let { Text(it, style = Fw.Secondary.copy(color = Fw.Warn)) }
+    }
+}
+
+/** Settings, Physical keyboard: type Korean, Japanese or Chinese on a Bluetooth or USB keyboard (#101). */
+@Composable
+private fun PhysicalKeyboardSection() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(app.gamenative.wow.input.KeyboardAppTyping.isEnabled(context)) }
+    FwSection(stringResource(R.string.fw_physical_keyboard)) {
+        Text(stringResource(R.string.fw_physical_keyboard_through_keyboard_app), style = Fw.Text)
+        Text(stringResource(R.string.fw_physical_keyboard_through_keyboard_app_explanation), style = Fw.Secondary)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(true to stringResource(R.string.fw_on), false to stringResource(R.string.fw_off)).forEach { (value, label) ->
+                FwRow(selected = enabled == value, onClick = {
+                    app.gamenative.wow.input.KeyboardAppTyping.setEnabled(context, value)
+                    enabled = value
+                }) {
+                    Text(label, style = Fw.Text, modifier = Modifier.weight(1f))
+                    if (enabled == value) Text(stringResource(R.string.fw_selected), style = Fw.Data.copy(color = Fw.Brass))
+                }
+            }
+        }
     }
 }
 

@@ -1136,4 +1136,7 @@
     <string name="fw_browser_login_page_failed">Battle.net could not complete this sign-in page. Try again later.</string>
     <string name="fw_frame_generation_session_missing_shaders">Frame generation is off for this session: your Lossless.dll lacks the required shaders. Choose another in Settings.</string>
     <string name="fw_frame_generation_after_crash">Frame generation is off for this launch because the game crashed last time while applying a graphics update. It will be available next time.</string>
+    <string name="fw_physical_keyboard">Physical keyboard</string>
+    <string name="fw_physical_keyboard_through_keyboard_app">Type through the Android keyboard app</string>
+    <string name="fw_physical_keyboard_through_keyboard_app_explanation">For typing Korean, Japanese or Chinese on a Bluetooth or USB keyboard. Switch languages with your keyboard\'s usual shortcut. While it\'s set to one of those languages, letter keys type text instead of moving your character, so switch back to English to play. Takes effect the next time the game starts.</string>
 </resources>

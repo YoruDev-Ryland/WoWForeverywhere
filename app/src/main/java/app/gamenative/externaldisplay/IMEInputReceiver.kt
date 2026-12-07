@@ -92,6 +92,20 @@ class IMEInputReceiver(
         }
 
         Timber.d("IMEInputReceiver: onCreateInputConnection called!")
+        return textConnection(outAttrs, hardware = false)
+    }
+
+    /**
+     * The text connection for the game view while a physical keyboard types through the keyboard app (#101). The
+     * keyboard app then sees the physical keys first: in English it passes them on as keys, and in Korean, Japanese
+     * or Chinese it composes them and the text arrives here like on-screen typing.
+     */
+    fun hardwareConnection(outAttrs: EditorInfo): InputConnection {
+        Timber.d("IMEInputReceiver: text connection for a physical keyboard")
+        return textConnection(outAttrs, hardware = true)
+    }
+
+    private fun textConnection(outAttrs: EditorInfo, hardware: Boolean): InputConnection {
         // A plain text field, so the keyboard offers its languages and voice typing (#38). No suggestions,
         // so most keyboards commit each key at once; the ones that still show pending text are handled below.
         outAttrs.inputType = EditorInfo.TYPE_CLASS_TEXT or EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -110,6 +124,10 @@ class IMEInputReceiver(
                     pasteText(committed)
                     return true
                 }
+                // A physical key the keyboard app turned into its character (Gboard does this in English, #101).
+                // It becomes that key's press; the key's own release still reaches the game, so a held movement
+                // key stays held.
+                if (hardware && composing.isEmpty && committed.length == 1 && pressKeyFor(committed[0])) return true
                 Timber.d("IMEInputReceiver: commitText called with: '$text'")
                 replaceComposing(committed)
                 composing.finish()
@@ -243,6 +261,17 @@ class IMEInputReceiver(
         xServer.injectKeyPress(keycode, UnicodeKeys.keysymFor(codePoint))
         xServer.injectKeyRelease(keycode)
         Timber.v("IMEInputReceiver: Sent U+%04X on keycode %d", codePoint, keycode.toInt() and 0xFF)
+    }
+
+    /** Presses, without releasing, the US key for [char]; false when it has none. */
+    private fun pressKeyFor(char: Char): Boolean {
+        val dispatch = (if (char.code < 0x80) charToKeyDispatch(char) else null) ?: return false
+        val metaState = if (dispatch.requiresShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        // Text still being typed goes first (Korean text, then a space). The press itself happens here, not on the
+        // typing queue, so the key's release can't overtake it and leave the key held.
+        runCatching { typing.submit {}.get(300, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        xServer.keyboard.onKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, dispatch.keyCode, 0, metaState))
+        return true
     }
 
     private fun charToKeyDispatch(char: Char): KeyDispatch? {

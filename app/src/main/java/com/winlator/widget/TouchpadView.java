@@ -1,5 +1,8 @@
 package com.winlator.widget;
 
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.EditorInfo;
 import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -268,6 +271,42 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             setFocusableInTouchMode(true);
             setOnCapturedPointerListener(this);
         }
+    }
+
+    /** Opens a text connection for this view; see {@link #setHardwareTextInput}. */
+    public interface HardwareTextInput {
+        InputConnection create(EditorInfo outAttrs);
+    }
+
+    private HardwareTextInput hardwareTextInput;
+
+    /**
+     * With a physical keyboard, makes this view a text field to Android so the keyboard app sees the physical keys
+     * before the game (#101): that's how it composes Korean, Japanese or Chinese. Null turns it off again.
+     */
+    public void setHardwareTextInput(HardwareTextInput input) {
+        if (hardwareTextInput == input) return;
+        hardwareTextInput = input;
+        if (input != null) {
+            setFocusableInTouchMode(true);
+            requestFocus();
+        }
+        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm == null) return;
+        imm.restartInput(this);
+        // The physical keyboard went away: the keyboard app would otherwise pop up on screen for this text field.
+        if (input == null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
+    }
+
+    @Override
+    public boolean onCheckIsTextEditor() {
+        return hardwareTextInput != null;
+    }
+
+    @Override
+    public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        HardwareTextInput input = hardwareTextInput;
+        return input != null ? input.create(outAttrs) : super.onCreateInputConnection(outAttrs);
     }
 
     @Override

@@ -60,6 +60,8 @@ class ComposingText {
     /** The pending text was accepted as typed. */
     fun finish() { composing = "" }
 
+    val isEmpty: Boolean get() = composing.isEmpty()
+
     private fun commonPrefixCodePoints(a: String, b: String): Int {
         var i = 0; var j = 0; var n = 0
         while (i < a.length && j < b.length) {

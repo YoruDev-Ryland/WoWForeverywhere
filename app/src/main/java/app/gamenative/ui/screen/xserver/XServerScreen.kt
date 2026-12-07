@@ -122,6 +122,7 @@ import app.gamenative.utils.downloader.GraphicsDriverDownloader
 import app.gamenative.utils.BrightnessManager
 import app.gamenative.utils.downloader.WinComponentDownloader
 import app.gamenative.utils.WineProcessSnapshotHelper
+import app.gamenative.wow.input.KeyboardAppTyping
 import app.gamenative.wow.ui.BackPressGuard
 import com.winlator.alsaserver.ALSAClient
 import com.winlator.container.Container
@@ -996,6 +997,14 @@ fun XServerScreen(
         }
     }
 
+    /** Korean, Japanese or Chinese on a physical keyboard: its keys go through the keyboard app first (#101). */
+    fun applyKeyboardAppTyping() {
+        val view = PluviaApp.touchpadView ?: return
+        val receiver = imeInputReceiver
+        val on = hasPhysicalKeyboard && receiver != null && KeyboardAppTyping.isEnabled(context)
+        view.setHardwareTextInput(if (on) TouchpadView.HardwareTextInput { receiver!!.hardwareConnection(it) } else null)
+    }
+
     fun scanForExternalDevices() {
         val deviceIds = InputDevice.getDeviceIds()
         hasPhysicalKeyboard = deviceIds.any { id ->
@@ -1015,6 +1024,7 @@ fun XServerScreen(
         hasPhysicalController = controllerManager.getDetectedDevices().isNotEmpty()
         controllerSlotStatusVersion++
         xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
+        applyKeyboardAppTyping()
 
         if (!usingScreenMirror &&
             !hasInternalTouchpad && !hasPhysicalMouse && !hasPhysicalKeyboard && !hasPhysicalController &&
@@ -1502,11 +1512,13 @@ fun XServerScreen(
 
         // Android turns a mouse's side buttons into Back and Forward keys, and Back opened the quick menu (#99).
         // From a mouse they go to the game as its side buttons instead.
+        val fromMouse = it.event.isFromSource(InputDevice.SOURCE_MOUSE) ||
+            it.event.device?.supportsSource(InputDevice.SOURCE_MOUSE) == true
         val mouseSideButton = when (it.event.keyCode) {
             KeyEvent.KEYCODE_BACK -> Pointer.Button.BUTTON_BACK
             KeyEvent.KEYCODE_FORWARD -> Pointer.Button.BUTTON_FORWARD
             else -> null
-        }?.takeIf { !isGamepad && it.event.device?.supportsSource(InputDevice.SOURCE_MOUSE) == true }
+        }?.takeIf { !isGamepad && fromMouse }
 
         if (mouseSideButton != null) {
             val inGame = !waitingForManualResume && !showQuickMenu && !showElementEditor && !keepPausedForEditor && !isEditMode
@@ -2002,6 +2014,7 @@ fun XServerScreen(
                 frameLayout.addView(imeReceiver)
                 imeInputReceiver = imeReceiver
                 PluviaApp.imeInputReceiver = imeReceiver
+                applyKeyboardAppTyping()
 
                 getxServer().winHandler = WinHandler(getxServer(), this)
                 win32AppWorkarounds = Win32AppWorkarounds(getxServer())
