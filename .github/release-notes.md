@@ -1,10 +1,17 @@
-Fixes for phones held upright.
+Korean on a physical keyboard, mouse side buttons in game, bindable back paddles, and a quieter cursor with a gamepad.
+
+## Added
+
+- **Type Korean, Japanese or Chinese on a Bluetooth or USB keyboard.** Turn on **Settings → Physical keyboard → Type through the Android keyboard app**, then switch languages with your keyboard's usual shortcut. Letter keys type text while it's set to one of those languages, so switch back to English to move (#101).
+- **Back paddles on handhelds like the AYN Odin can be bound.** Set the paddles to buttons C and Z in the Odin's settings, then bind them under Edit Physical Controller. Thanks @clm805 (#102).
 
 ## Fixed
 
-- **The launcher stays clear of the camera cutout in portrait.** On phones with a punch-hole camera, like the Galaxy S26 Ultra, the top row of buttons sat under the camera. The game still uses the whole screen (#86).
-- **The Installed and Browse tabs no longer overlap** on narrow screens; before, Browse covered the Installed count.
-- **Category tags on an addon's page wrap to a new line** instead of squeezing the last one into a column of single letters.
+- **Mouse side buttons work in game.** Back and Forward on a mouse now reach WoW as Button4 and Button5 for your keybinds, instead of opening the quick menu (#99).
+- **The cursor hides while you play with a gamepad,** and comes back when you touch the screen or move the mouse. Thanks @unmatched1208 (#104).
+- **A held Shift key stays pressed,** for Shift keybinds with an MMO mouse.
+- **Phones with an Adreno 750** (Snapdragon 8 Gen 3, e.g. Galaxy S24 Ultra) get their own profile and default to 720p.
+- **Browser sign-in** finishes even when the last page load reports an error.
 
 ## Install
 
