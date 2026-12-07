@@ -138,7 +138,10 @@ internal fun PhysicalControllerConfigSection(
             ButtonConfig(context.getString(R.string.button_l1), KeyEvent.KEYCODE_BUTTON_L1),
             ButtonConfig(context.getString(R.string.button_r1), KeyEvent.KEYCODE_BUTTON_R1),
             ButtonConfig(context.getString(R.string.button_l2), KeyEvent.KEYCODE_BUTTON_L2),
-            ButtonConfig(context.getString(R.string.button_r2), KeyEvent.KEYCODE_BUTTON_R2)
+            ButtonConfig(context.getString(R.string.button_r2), KeyEvent.KEYCODE_BUTTON_R2),
+            // Handhelds like the AYN Odin report their back paddles as the spare C and Z buttons.
+            ButtonConfig(context.getString(R.string.button_paddle_c), KeyEvent.KEYCODE_BUTTON_C),
+            ButtonConfig(context.getString(R.string.button_paddle_z), KeyEvent.KEYCODE_BUTTON_Z)
         )
     }
 
