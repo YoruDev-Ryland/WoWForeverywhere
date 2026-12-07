@@ -115,4 +115,10 @@ internal object BgsProtocol {
  * Contains only fixed descriptions and numeric status codes, never remote text or credentials. [messageRes] is the same
  * description for the player, in their language; the English [message] goes to BrowserLogin.log.
  */
-class BgsException(message: String, val status: Long? = null, @androidx.annotation.StringRes val messageRes: Int? = null) : IOException(message)
+class BgsException(
+    message: String,
+    val status: Long? = null,
+    @androidx.annotation.StringRes val messageRes: Int? = null,
+    /** A short, safe detail shown after the translated message, such as the kind of connection failure. */
+    val detail: String? = null,
+) : IOException(message)

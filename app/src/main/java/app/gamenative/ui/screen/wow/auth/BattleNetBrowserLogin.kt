@@ -185,7 +185,8 @@ internal object BattleNetBrowserLogin {
             val message = when (val status = error.status) {
                 33L -> attempt.context.getString(R.string.fw_browser_login_build_unavailable)
                 // No status: the reason itself (queue too long, connection ended...), so the player knows what to do.
-                null -> attempt.context.getString(error.messageRes ?: R.string.fw_browser_login_failed)
+                null -> attempt.context.getString(error.messageRes ?: R.string.fw_browser_login_failed) +
+                    (error.detail?.let { " ($it)" } ?: "")
                 else -> attempt.context.getString(R.string.fw_browser_login_rejected, status)
             }
             fail(attempt, message)
