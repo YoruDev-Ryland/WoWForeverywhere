@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07T06:38:38+00:00",
+ "generated": "2026-12-08T06:29:09+00:00",
  "addons": [
   {
    "repo": "Questie/Questie",
@@ -9,8 +9,8 @@
    "author": "Questie",
    "icon": "https://avatars.githubusercontent.com/u/75445548?v=4",
    "website": "https://github.com/Questie/Questie",
-   "stars": 1183,
-   "downloads": 43052,
+   "stars": 1184,
+   "downloads": 47644,
    "updated": "2026-12-02T23:47:41Z",
    "requires": [],
    "files": {
@@ -49,7 +49,7 @@
    "icon": "https://avatars.githubusercontent.com/u/84252897?v=4",
    "website": "https://github.com/RestedXP/RXPGuides",
    "stars": 217,
-   "downloads": 9488,
+   "downloads": 12397,
    "updated": "2026-12-04T15:39:27Z",
    "requires": [],
    "files": {
@@ -94,7 +94,7 @@
    "icon": "https://avatars.githubusercontent.com/u/23584625?v=4",
    "website": "https://github.com/DeadlyBossMods/DeadlyBossMods",
    "stars": 284,
-   "downloads": 7851,
+   "downloads": 8465,
    "updated": "2026-11-27T02:51:11Z",
    "requires": [],
    "files": {
@@ -139,7 +139,7 @@
    "icon": "https://avatars.githubusercontent.com/u/23584625?v=4",
    "website": "https://github.com/DeadlyBossMods/DBM-Dungeons",
    "stars": 33,
-   "downloads": 6966,
+   "downloads": 7322,
    "updated": "2026-11-22T09:52:19Z",
    "requires": [
     "DeadlyBossMods/DeadlyBossMods"
@@ -186,7 +186,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17016343?v=4",
    "website": "https://github.com/BigWigsMods/BigWigs",
    "stars": 277,
-   "downloads": 147,
+   "downloads": 767,
    "updated": "2026-12-07T01:15:44Z",
    "requires": [],
    "files": {
@@ -231,7 +231,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17016343?v=4",
    "website": "https://github.com/BigWigsMods/LittleWigs",
    "stars": 116,
-   "downloads": 129,
+   "downloads": 603,
    "updated": "2026-12-07T01:14:36Z",
    "requires": [
     "BigWigsMods/BigWigs"
@@ -277,8 +277,8 @@
    "author": "Tercioo",
    "icon": "https://avatars.githubusercontent.com/u/9000280?v=4",
    "website": "https://github.com/Tercioo/Plater-Nameplates",
-   "stars": 107,
-   "downloads": 11177,
+   "stars": 108,
+   "downloads": 11625,
    "updated": "2026-11-15T12:11:41Z",
    "requires": [],
    "files": {
@@ -323,7 +323,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17890?v=4",
    "website": "https://github.com/Nevcairiel/ShadowedUnitFrames",
    "stars": 59,
-   "downloads": 30500,
+   "downloads": 30684,
    "updated": "2026-01-18T18:37:26Z",
    "requires": [],
    "files": {
@@ -356,7 +356,7 @@
    "icon": "https://avatars.githubusercontent.com/u/318039?v=4",
    "website": "https://github.com/tullamods/Dominos",
    "stars": 84,
-   "downloads": 129,
+   "downloads": 412,
    "updated": "2026-12-06T21:21:49Z",
    "requires": [],
    "files": {
@@ -401,7 +401,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17890?v=4",
    "website": "https://github.com/Nevcairiel/Bartender4",
    "stars": 76,
-   "downloads": 7164,
+   "downloads": 7493,
    "updated": "2026-11-19T17:03:58Z",
    "requires": [],
    "files": {
@@ -446,7 +446,7 @@
    "icon": "https://avatars.githubusercontent.com/u/318039?v=4",
    "website": "https://github.com/tullamods/OmniCC",
    "stars": 107,
-   "downloads": 28847,
+   "downloads": 29084,
    "updated": "2025-12-14T21:07:04Z",
    "requires": [],
    "files": {
@@ -485,7 +485,7 @@
    "icon": "https://avatars.githubusercontent.com/u/9121773?v=4",
    "website": "https://github.com/WeakAuras/WeakAuras2",
    "stars": 1452,
-   "downloads": 22222,
+   "downloads": 22513,
    "updated": "2026-10-10T17:21:31Z",
    "requires": [],
    "files": {
@@ -518,7 +518,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17890?v=4",
    "website": "https://github.com/Nevcairiel/Mapster",
    "stars": 21,
-   "downloads": 8417,
+   "downloads": 8566,
    "updated": "2026-10-03T14:08:46Z",
    "requires": [],
    "files": {
@@ -545,7 +545,7 @@
    "icon": "https://avatars.githubusercontent.com/u/17890?v=4",
    "website": "https://github.com/Nevcairiel/HandyNotes",
    "stars": 21,
-   "downloads": 11573,
+   "downloads": 11890,
    "updated": "2026-11-03T05:03:38Z",
    "requires": [],
    "files": {
@@ -590,38 +590,38 @@
    "icon": "https://avatars.githubusercontent.com/u/2187?v=4",
    "website": "https://github.com/kemayo/wow-silverdragon",
    "stars": 28,
-   "downloads": 727,
-   "updated": "2026-12-04T02:39:19Z",
+   "downloads": 21,
+   "updated": "2026-12-08T05:27:39Z",
    "requires": [],
    "files": {
     "mists": {
-     "fileId": "830128071",
-     "version": "v2026.43",
-     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.43/SilverDragon-v2026.43.zip",
+     "fileId": "848901761",
+     "version": "v2026.44",
+     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.44/SilverDragon-v2026.44.zip",
      "interface": 50504
     },
     "mainline": {
-     "fileId": "830128071",
-     "version": "v2026.43",
-     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.43/SilverDragon-v2026.43.zip",
+     "fileId": "848901761",
+     "version": "v2026.44",
+     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.44/SilverDragon-v2026.44.zip",
      "interface": 120107
     },
     "classic": {
-     "fileId": "830128071",
-     "version": "v2026.43",
-     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.43/SilverDragon-v2026.43.zip",
+     "fileId": "848901761",
+     "version": "v2026.44",
+     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.44/SilverDragon-v2026.44.zip",
      "interface": 11509
     },
     "bcc": {
-     "fileId": "830128071",
-     "version": "v2026.43",
-     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.43/SilverDragon-v2026.43.zip",
+     "fileId": "848901761",
+     "version": "v2026.44",
+     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.44/SilverDragon-v2026.44.zip",
      "interface": 20506
     },
     "forever": {
-     "fileId": "830128071",
-     "version": "v2026.43",
-     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.43/SilverDragon-v2026.43.zip",
+     "fileId": "848901761",
+     "version": "v2026.44",
+     "url": "https://github.com/kemayo/wow-silverdragon/releases/download/v2026.44/SilverDragon-v2026.44.zip",
      "interface": 16001
     }
    }
@@ -635,7 +635,7 @@
    "icon": "https://avatars.githubusercontent.com/u/45636893?v=4",
    "website": "https://github.com/Hoizame/AtlasLootClassic",
    "stars": 91,
-   "downloads": 132996,
+   "downloads": 133111,
    "updated": "2023-10-22T14:37:24Z",
    "requires": [],
    "files": {
@@ -662,7 +662,7 @@
    "icon": "https://avatars.githubusercontent.com/u/19425199?v=4",
    "website": "https://github.com/AdiAddons/AdiBags",
    "stars": 152,
-   "downloads": 104289,
+   "downloads": 104450,
    "updated": "2024-09-08T02:20:23Z",
    "requires": [],
    "files": {
@@ -695,7 +695,7 @@
    "icon": "https://avatars.githubusercontent.com/u/69928556?v=4",
    "website": "https://github.com/SFX-WoW/Masque",
    "stars": 54,
-   "downloads": 15638,
+   "downloads": 15944,
    "updated": "2026-11-02T17:54:22Z",
    "requires": [],
    "files": {
