@@ -136,10 +136,11 @@ public class Container {
     private byte dinputMapperType = 1;  // 1=standard, 2=XInput mapper
     // Disable external mouse input
     private boolean disableMouseInput = false;
-    // Touchscreen mode (defaults on for XR builds)
-    private boolean touchscreenMode = app.gamenative.BuildConfig.XR_BUILD;
+    // New containers start with touch gestures over the game and without the shooter joysticks: WoW is
+    // played with a controller or by tapping its interface
+    private boolean touchscreenMode = true;
     // Shooter mode
-    private boolean shooterMode = true;
+    private boolean shooterMode = false;
     // Serialised JSON gesture configuration (used when touchscreenMode is true)
     private String gestureConfig = "";
     // Serialised JSON shooter mode configuration (used when shooterMode is true)
