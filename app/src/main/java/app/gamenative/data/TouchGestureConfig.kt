@@ -20,9 +20,10 @@ data class TouchGestureConfig(
     val holdMouseButtonWhileTouchingAction: String = ACTION_LEFT_CLICK,
 
     // 3. Long Press — customizable action, disabled by default
-    val longPressEnabled: Boolean = false,
+    // A long press right-clicks once by default (WoW's loot, sell and context menus); saved configs keep their own
+    val longPressEnabled: Boolean = true,
     val longPressAction: String = ACTION_RIGHT_CLICK,
-    val longPressMouseBehavior: String = MOUSE_BEHAVIOR_HOLD,
+    val longPressMouseBehavior: String = MOUSE_BEHAVIOR_CLICK,
     val longPressDelay: Int = DEFAULT_DELAY_MS,
 
     // 4. Double-Tap — fixed action: Double Left Click
