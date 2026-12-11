@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -209,10 +210,12 @@ fun ControllerBindingDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Left column: Search and Category selection
+                    // Scrolls: on a short landscape screen the categories run past the dialog's bottom (#106)
                     Column(
                         modifier = Modifier
                             .weight(0.4f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Collapsible search - starts as icon button, expands to full search field
@@ -295,13 +298,13 @@ fun ControllerBindingDialog(
                                         selected = selectedMode == BindingCombo.Mode.SIMULTANEOUS,
                                         onClick = { selectedMode = BindingCombo.Mode.SIMULTANEOUS },
                                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_simultaneous)) },
+                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_simultaneous), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     )
                                     SegmentedButton(
                                         selected = selectedMode == BindingCombo.Mode.SEQUENCE,
                                         onClick = { selectedMode = BindingCombo.Mode.SEQUENCE },
                                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_sequence)) },
+                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_sequence), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     )
                                 }
                                 if (selectedMode == BindingCombo.Mode.SEQUENCE) {
@@ -459,12 +462,18 @@ fun ControllerBindingDialog(
                                 BindingOption(
                                     binding = binding,
                                     isSelected = if (isNone) selectedBindings.isEmpty() else binding in selectedBindings,
-                                    enabled = isNone || binding in selectedBindings || selectedBindings.size < BindingCombo.MAX_BINDINGS,
+                                    enabled = isNone || binding in selectedBindings || selectedBindings.size < BindingCombo.MAX_BINDINGS ||
+                                        binding == Binding.OPEN_RADIAL_MENU || Binding.OPEN_RADIAL_MENU in selectedBindings,
                                     onClick = {
                                         if (isNone) {
                                             selectedBindings.clear()
                                         } else if (binding in selectedBindings) {
                                             selectedBindings.remove(binding)
+                                        } else if (binding == Binding.OPEN_RADIAL_MENU || Binding.OPEN_RADIAL_MENU in selectedBindings) {
+                                            // The radial menu takes over the button and its stick, so the game never
+                                            // got the other keys of a combo with it (#106). It stands alone.
+                                            selectedBindings.clear()
+                                            selectedBindings.add(binding)
                                         } else if (selectedBindings.size < BindingCombo.MAX_BINDINGS) {
                                             selectedBindings.add(binding)
                                         }
