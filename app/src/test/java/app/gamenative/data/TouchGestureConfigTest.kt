@@ -9,6 +9,25 @@ import org.junit.Test
 
 class TouchGestureConfigTest {
     @Test
+    fun `a new config right-clicks on a long press`() {
+        val config = TouchGestureConfig.fromJson(null)
+
+        assertTrue(config.longPressEnabled)
+        assertEquals(ACTION_RIGHT_CLICK, config.longPressAction)
+        assertEquals(TouchGestureConfig.MOUSE_BEHAVIOR_CLICK, config.longPressMouseBehavior)
+    }
+
+    @Test
+    fun `a saved config keeps its long press`() {
+        val config = TouchGestureConfig.fromJson(
+            """{"longPressEnabled":false,"longPressMouseBehavior":"hold"}""",
+        )
+
+        assertFalse(config.longPressEnabled)
+        assertEquals(TouchGestureConfig.MOUSE_BEHAVIOR_HOLD, config.longPressMouseBehavior)
+    }
+
+    @Test
     fun `new touch options default off for older configs`() {
         val config = TouchGestureConfig.fromJson("""{"tapEnabled":false}""")
 
