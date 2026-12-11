@@ -212,6 +212,9 @@ class AddonsController(val addonsDir: File, val version: GameVersion, private va
                 (source == null || source in listing.sources) &&
                 (mode == Mode.BROWSE || category == null || category in listing.remote.categories) &&
                 (mode == Mode.BROWSE || q.isEmpty() || q in listing.remote.name.lowercase())
+        }.let { shown ->
+            // The installed list puts the addons with an update first, each group in its usual order
+            if (mode == Mode.INSTALLED) shown.sortedBy { !it.updateAvailable } else shown
         }
         selected = selected?.let { sel -> listings.firstOrNull { it.remote.projectId == sel.remote.projectId } } ?: listings.firstOrNull()
     }
