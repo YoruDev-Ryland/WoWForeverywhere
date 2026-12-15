@@ -1,17 +1,15 @@
-Korean on a physical keyboard, mouse side buttons in game, bindable back paddles, and a quieter cursor with a gamepad.
+Voice chat can use your microphone, a long press right-clicks, and controller bindings that behave.
 
 ## Added
 
-- **Type Korean, Japanese or Chinese on a Bluetooth or USB keyboard.** Turn on **Settings → Physical keyboard → Type through the Android keyboard app**, then switch languages with your keyboard's usual shortcut. Letter keys type text while it's set to one of those languages, so switch back to English to move (#101).
-- **Back paddles on handhelds like the AYN Odin can be bound.** Set the paddles to buttons C and Z in the Odin's settings, then bind them under Edit Physical Controller. Thanks @clm805 (#102).
+- **In-game voice chat can hear you.** Open **Settings → Microphone → Allow microphone**, then restart the game (#109).
+- **A long press right-clicks once** in touchscreen mode, for looting, selling and context menus. Saved gesture settings keep their own long press. Thanks @clm805 (#108).
+- **Installed addons with an update are listed first.** Thanks @clm805 (#107).
 
 ## Fixed
 
-- **Mouse side buttons work in game.** Back and Forward on a mouse now reach WoW as Button4 and Button5 for your keybinds, instead of opening the quick menu (#99).
-- **The cursor hides while you play with a gamepad,** and comes back when you touch the screen or move the mouse. Thanks @unmatched1208 (#104).
-- **A held Shift key stays pressed,** for Shift keybinds with an MMO mouse.
-- **Phones with an Adreno 750** (Snapdragon 8 Gen 3, e.g. Galaxy S24 Ultra) get their own profile and default to 720p.
-- **Browser sign-in** finishes even when the last page load reports an error.
+- **The controller binding dialog scrolls** on short screens, and its button labels no longer wrap (#106).
+- **The radial menu can't be mixed into a combo any more.** A combo that included it only ever opened the menu (#106).
 
 ## Install
 
