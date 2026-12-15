@@ -1139,4 +1139,9 @@
     <string name="fw_physical_keyboard">Physical keyboard</string>
     <string name="fw_physical_keyboard_through_keyboard_app">Type through the Android keyboard app</string>
     <string name="fw_physical_keyboard_through_keyboard_app_explanation">For typing Korean, Japanese or Chinese on a Bluetooth or USB keyboard. Switch languages with your keyboard\'s usual shortcut. While it\'s set to one of those languages, letter keys type text instead of moving your character, so switch back to English to play. Takes effect the next time the game starts.</string>
+    <string name="fw_microphone">Microphone</string>
+    <string name="fw_microphone_explanation">For in-game voice chat. Takes effect the next time the game starts.</string>
+    <string name="fw_microphone_allow">Allow microphone</string>
+    <string name="fw_microphone_allowed">Allowed</string>
+    <string name="fw_microphone_open_app_settings">Open app settings to allow it</string>
 </resources>

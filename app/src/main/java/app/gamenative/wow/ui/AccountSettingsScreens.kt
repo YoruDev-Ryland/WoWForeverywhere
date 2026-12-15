@@ -307,6 +307,7 @@ fun SettingsScreen(
             GraphicsDriverSection(launcher)
             FrameGenerationSection()
             PhysicalKeyboardSection()
+            MicrophoneSection()
             TroubleshootingSection(launcher, onOpenControllerTest)
             AddonModeSection(null, onOpenAddonMode, onDisableAddonMode)
         }
@@ -471,6 +472,46 @@ private fun PhysicalKeyboardSection() {
                     if (enabled == value) Text(stringResource(R.string.fw_selected), style = Fw.Data.copy(color = Fw.Brass))
                 }
             }
+        }
+    }
+}
+
+/** Settings, Microphone: lets in-game voice chat hear you (#109). The game reads the permission when it starts. */
+@Composable
+private fun MicrophoneSection() {
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+    fun granted() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    var allowed by remember { mutableStateOf(granted()) }
+    var refused by remember { mutableStateOf(false) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = granted()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        allowed = ok
+        // Android stops showing the prompt after the player refuses it; the app settings page is the only way left.
+        refused = !ok && activity != null &&
+            !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, android.Manifest.permission.RECORD_AUDIO)
+    }
+    FwSection(stringResource(R.string.fw_microphone)) {
+        Text(stringResource(R.string.fw_microphone_explanation), style = Fw.Secondary)
+        if (allowed) {
+            Text(stringResource(R.string.fw_microphone_allowed), style = Fw.Data.copy(color = Fw.Brass))
+        } else if (refused) {
+            FwButton(stringResource(R.string.fw_microphone_open_app_settings), onClick = {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", context.packageName, null)),
+                )
+            })
+        } else {
+            FwButton(stringResource(R.string.fw_microphone_allow), onClick = { request.launch(android.Manifest.permission.RECORD_AUDIO) })
         }
     }
 }
