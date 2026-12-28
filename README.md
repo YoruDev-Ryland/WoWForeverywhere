@@ -125,7 +125,9 @@ If you play WoW another way, for example through DroidDeck, Winlator or a copy s
 
 The app then always opens to your addons, with a **Settings** button in place of Back. The launcher, game files and account screens are turned off. To go back to the full app, use **Settings → Turn off addon manager mode**.
 
-The app needs **All files access** to change addons in another app's folder. Folders inside another app's private storage (`Android/data`) can't be opened, because Android doesn't allow it.
+**DroidDeck** keeps the game in its own private storage, which it shares through Android's folder picker. In the picker, open the side menu, choose **DroidDeck**, go to the game's `Interface/AddOns` folder and tap **Use this folder**.
+
+For a folder in shared storage, the app needs **All files access**. Folders in `Android/data` can't be opened, because Android doesn't allow it.
 
 ## Playing
 

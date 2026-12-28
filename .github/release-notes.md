@@ -1,15 +1,12 @@
-Voice chat can use your microphone, a long press right-clicks, and controller bindings that behave.
+Manage your addons in DroidDeck's copy of the game.
 
 ## Added
 
-- **In-game voice chat can hear you.** Open **Settings → Microphone → Allow microphone**, then restart the game (#109).
-- **A long press right-clicks once** in touchscreen mode, for looting, selling and context menus. Saved gesture settings keep their own long press. Thanks @clm805 (#108).
-- **Installed addons with an update are listed first.** Thanks @clm805 (#107).
+- **Addon manager mode works with DroidDeck.** When you choose the addons folder, open the side menu in the folder picker, choose **DroidDeck**, go to the game's `Interface/AddOns` folder and tap **Use this folder**. If you picked that folder in an earlier version, pick it again. Thanks @jmworkscz for reporting and testing (#116).
 
 ## Fixed
 
-- **The controller binding dialog scrolls** on short screens, and its button labels no longer wrap (#106).
-- **The radial menu can't be mixed into a combo any more.** A combo that included it only ever opened the menu (#106).
+- **An addons folder the app can't write to is refused when you pick it,** instead of every install failing later (#116).
 
 ## Install
 
