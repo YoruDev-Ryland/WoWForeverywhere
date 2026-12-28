@@ -43,12 +43,15 @@ data class AddonListing(
  * recording and removing are serialized.
  */
 class AddonManager(
-    private val addonsDir: File,
-    private val db: AddonDb,
+    private val folder: AddonFolder,
+    private val db: AddonRecords,
     private val providers: List<AddonProvider>,
     private val http: OkHttpClient,
     private val target: AddonTarget = AddonTarget.FOREVER,
 ) {
+    constructor(addonsDir: File, db: AddonRecords, providers: List<AddonProvider>, http: OkHttpClient, target: AddonTarget = AddonTarget.FOREVER) :
+        this(FileAddonFolder(addonsDir), db, providers, http, target)
+
     private val lock = Mutex()
 
     /** What an install is doing, reported to the caller as it goes. */
@@ -136,7 +139,7 @@ class AddonManager(
         val record = records.firstOrNull { it.id == addon.id } ?: addon
         val others = records.filter { it.id != record.id }
         val owned = others.flatMap { it.folders }.toSet()
-        (record.folders + addon.folders).distinct().filter { it !in owned }.forEach { deleteFolder(it) }
+        (record.folders + addon.folders).distinct().filter { it !in owned }.forEach { folder.delete(it) }
         db.save(others)
     }
 
@@ -156,7 +159,7 @@ class AddonManager(
     }
 
     private fun recordUrl(trimmed: String, folders: List<String>): InstalledAddon {
-        val main = folders.firstNotNullOfOrNull { FlavorRules.pickToc(File(addonsDir, it), target) }
+        val main = folders.firstNotNullOfOrNull { FlavorRules.pickToc(folder.tocs(it), target) }
         val record = InstalledAddon(
             id = "${ProviderIds.URL}:$trimmed",
             name = main?.title ?: folders.first(),
@@ -176,7 +179,7 @@ class AddonManager(
      * same id as an older record is folded into it, see [mergeSameId].
      */
     suspend fun installFromZip(zip: File): List<InstalledAddon> = lock.withLock {
-        val folders = withContext(Dispatchers.IO) { AddonArchive.install(zip, addonsDir) }.toSet()
+        val folders = withContext(Dispatchers.IO) { AddonArchive.install(zip, folder) }.toSet()
         val records = db.load()
         db.save(records.filterNot { folders.containsAll(it.folders) })
         val synced = syncDb()
@@ -201,7 +204,7 @@ class AddonManager(
             val old = older.getValue(id)
             val newFolders = news.flatMap { it.folders }.distinct()
             val stale = old.folders.filter { o -> o !in folders && newFolders.any { AddonArchive.isSuffixedCopy(o, it) } }
-            stale.forEach { deleteFolder(it) }
+            stale.forEach { folder.delete(it) }
             val outside = old.folders.filter { it !in stale && it !in folders }
             if (outside.isEmpty() && news.size == 1) news.single() else old.copy(folders = (old.folders - stale.toSet() + newFolders).distinct())
         }
@@ -218,7 +221,7 @@ class AddonManager(
         val results = coroutineScope {
             providers.filter { it.enabled }.map { p -> async { safely { call(p) }.orEmpty() } }.awaitAll().flatten()
         }
-        val records = db.load()
+        val records = runCatching { db.load() }.getOrElse { emptyList() }
         return merge(results, records)
             .filter { includeClassic || it.bestFlavor != AddonFlavor.FALLBACK }
             .filter { category == null || category in it.remote.categories }
@@ -358,7 +361,7 @@ class AddonManager(
         val replaced = records.filter { it.id == record.id || newFolders.containsAll(it.folders) }
         val kept = records - replaced.toSet()
         val owned = kept.flatMap { it.folders }.toSet() + newFolders
-        replaced.flatMap { it.folders }.filter { it !in owned }.distinct().forEach { deleteFolder(it) }
+        replaced.flatMap { it.folders }.filter { it !in owned }.distinct().forEach { folder.delete(it) }
         db.save(kept + record)
         return record
     }
@@ -372,7 +375,7 @@ class AddonManager(
         try {
             onStep(Step.Unpacking)
             return lock.withLock {
-                val folders = withContext(Dispatchers.IO) { AddonArchive.install(zip, addonsDir) }
+                val folders = withContext(Dispatchers.IO) { AddonArchive.install(zip, folder) }
                 record(folders)
             }
         } finally {
@@ -381,9 +384,7 @@ class AddonManager(
     }
 
     private suspend fun download(url: String, onStep: (Step) -> Unit): File = withContext(Dispatchers.IO) {
-        val parent = addonsDir.absoluteFile.parentFile ?: addonsDir
-        parent.mkdirs()
-        val tmp = File(parent, ".foreverywhere-download-${System.nanoTime()}.zip")
+        val tmp = folder.newDownload()
         try {
             http.newCall(Request.Builder().url(url).build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("download failed: HTTP ${response.code}")
@@ -410,22 +411,14 @@ class AddonManager(
     }
 
     private fun classifyFolders(folders: List<String>): AddonFlavor =
-        FlavorRules.classify(folders.flatMap { FlavorRules.readTocs(File(addonsDir, it)) }, target)
+        FlavorRules.classify(folders.flatMap { FlavorRules.readTocs(folder.tocs(it)) }, target)
 
     /** Brings the database in line with the disk and persists it. Call with [lock] held. */
     private fun syncDb(): List<InstalledAddon> {
         val known = db.load()
-        val scanned = AddonScanner.scan(addonsDir, known, target = target)
+        val scanned = AddonScanner.scan(folder, known, target = target)
         if (scanned != known) db.save(scanned)
         return scanned
-    }
-
-    /** Deletes a top-level folder of [addonsDir]; anything that isn't a plain child name is ignored. */
-    private fun deleteFolder(name: String) {
-        if (name.isBlank() || name == "." || name == ".." || '/' in name || '\\' in name) return
-        val target = File(addonsDir, name)
-        if (target.canonicalFile.parentFile != addonsDir.canonicalFile) return
-        target.deleteRecursively()
     }
 
     private fun SourceRef?.matches(remote: RemoteAddon): Boolean =

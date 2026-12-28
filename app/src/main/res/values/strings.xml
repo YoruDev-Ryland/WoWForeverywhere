@@ -760,6 +760,9 @@
     <string name="fw_unknown_version">Unknown version</string>
     <string name="fw_choose_another_folder">Choose another folder</string>
     <string name="fw_folders_inside_another_app_s_private_storage">Folders inside another app\'s private storage (Android/data) can\'t be opened: Android doesn\'t allow it.</string>
+    <string name="fw_addon_folder_in_app">DroidDeck does allow it: open the menu in the folder picker, choose DroidDeck and go to the game\'s AddOns folder there.</string>
+    <string name="fw_addon_folder_no_access">The app that folder belongs to doesn\'t let other apps change its files, so addons can\'t be managed there.</string>
+    <string name="fw_addon_folder_unreachable">Couldn\'t open the addons folder. If it belongs to another app, choose it again in Settings.</string>
     <string name="fw_game_version">Game version</string>
     <string name="fw_file_access">File access</string>
     <string name="fw_start_addon_manager_mode">Start addon manager mode</string>

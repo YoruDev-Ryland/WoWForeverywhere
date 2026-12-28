@@ -70,4 +70,13 @@ class AddonModeTest {
         assertNull(AddonMode.folder(context))
         assertEquals(AddonMode.Folder(dir, GameVersion.RETAIL), AddonMode.lastFolder(context))
     }
+
+    @Test
+    fun remembersAFolderInAnotherApp() {
+        val folder = AddonMode.Folder(File(game, "_forever_/Interface/AddOns"), GameVersion.FOREVER, "content://app/tree/x", "Interface/AddOns")
+        AddonMode.enable(context, folder, GameVersion.FOREVER)
+        assertEquals(folder, AddonMode.folder(context))
+        AddonMode.enable(context, File(game, "_retail_"), GameVersion.RETAIL)
+        assertNull("a plain folder drops the old access", AddonMode.folder(context)?.tree)
+    }
 }

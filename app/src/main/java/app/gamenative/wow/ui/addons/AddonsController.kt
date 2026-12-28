@@ -8,10 +8,11 @@ import app.gamenative.BuildConfig
 import app.gamenative.R
 import app.gamenative.utils.Net
 import app.gamenative.wow.addons.AddonCategory
-import app.gamenative.wow.addons.AddonDb
 import app.gamenative.wow.addons.AddonFlavor
+import app.gamenative.wow.addons.AddonFolder
 import app.gamenative.wow.addons.AddonListing
 import app.gamenative.wow.addons.AddonManager
+import app.gamenative.wow.addons.FileAddonFolder
 import app.gamenative.wow.addons.addonTarget
 import app.gamenative.wow.addons.provider.CurseForgeProvider
 import app.gamenative.wow.addons.provider.GitHubProvider
@@ -56,17 +57,17 @@ data class AddonJob(
 }
 
 /** UI state for the addon browser, bound to one `Interface/AddOns` folder whose addons are for [version]. */
-class AddonsController(val addonsDir: File, val version: GameVersion, private val scope: CoroutineScope, private val context: Context) {
+class AddonsController(folder: AddonFolder, val version: GameVersion, private val scope: CoroutineScope, private val context: Context) {
     /** The addons of one of the app's own installs. */
     constructor(gameRoot: File, product: WowProduct, scope: CoroutineScope, context: Context) :
-        this(File(gameRoot, "${product.flavorDir}/Interface/AddOns"), GameVersion.of(product), scope, context)
+        this(FileAddonFolder(File(gameRoot, "${product.flavorDir}/Interface/AddOns")), GameVersion.of(product), scope, context)
 
     enum class Mode { INSTALLED, BROWSE }
 
     private val target = version.addonTarget()
     private val manager = AddonManager(
-        addonsDir = addonsDir,
-        db = AddonDb.forAddonsDir(addonsDir),
+        folder = folder,
+        db = folder.records,
         providers = listOf(
             CurseForgeProvider(
                 BuildConfig.CURSEFORGE_API_KEY,
@@ -138,7 +139,11 @@ class AddonsController(val addonsDir: File, val version: GameVersion, private va
     fun refreshInstalled() {
         scope.launch {
             installed = runCatching { withContext(Dispatchers.IO) { manager.installed() } }
-                .onFailure { Timber.w(it, "Listing installed addons failed") }
+                .onFailure {
+                    Timber.w(it, "Listing installed addons failed")
+                    // Another app's folder stops opening when that app is removed or Android drops the access.
+                    if (it is java.io.IOException) message = context.getString(R.string.fw_addon_folder_unreachable)
+                }
                 .getOrDefault(emptyList())
             if (mode == Mode.INSTALLED) show(installed.orEmpty())
         }

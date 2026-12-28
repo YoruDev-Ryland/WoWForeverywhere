@@ -6,7 +6,6 @@ import java.util.zip.ZipInputStream
 
 /** Safely installs an addon zip into `Interface/AddOns`. */
 object AddonArchive {
-    private const val TEMP_PREFIX = ".foreverywhere-extract-"
     private val driveLetter = Regex("^[A-Za-z]:")
     private val flavorSuffix = Regex("[_-](Mainline|Classic|Vanilla|TBC|BCC|Wrath|WOTLKC|Cata|Mists|Standard)$", RegexOption.IGNORE_CASE)
     /** Every version suffix a client loads a TOC by, for telling whether a folder already matches its TOC. */
@@ -23,12 +22,10 @@ object AddonArchive {
         !old.equals(new, ignoreCase = true) && old.replace(loadedSuffix, "").equals(new, ignoreCase = true)
 
     /**
-     * Extracts [zip] into [addonsDir] and returns the top-level addon folder names written, sorted.
+     * Extracts [zip] into [folder] and returns the top-level addon folder names written, sorted.
      *
-     * - The zip is fully extracted into a hidden staging dir inside [addonsDir] first (same
-     *   filesystem, so the swap is a rename). A corrupt zip leaves existing folders untouched.
-     * - Each existing folder is moved aside, the new one renamed in, then the old one deleted. A
-     *   failed rename rolls every folder back.
+     * - The zip is fully extracted into the folder's staging dir first, so a corrupt zip leaves
+     *   existing folders untouched. [AddonFolder.swapIn] then replaces all folders, or none.
      * - A single wrapper folder with no `.toc` whose children have TOCs is unwrapped.
      * - WoW only loads an addon from a folder named like its `.toc`, so a folder whose name matches none of its TOCs
      *   (GitHub's "Download ZIP" gives "<repo>-main") is installed under the TOC's name, and TOCs at the zip's root
@@ -36,23 +33,18 @@ object AddonArchive {
      * - Mac metadata (`__MACOSX/`, `._` files) is skipped.
      * - Entries that are absolute or contain `..` throw `IOException("unsafe path")`.
      */
-    fun install(zip: File, addonsDir: File): List<String> {
-        addonsDir.mkdirs()
-        val staging = File(addonsDir, "$TEMP_PREFIX${System.nanoTime()}")
-        if (!staging.mkdirs()) throw IOException("cannot create ${staging.path}")
-        try {
-            val content = File(staging, "content")
-            extract(zip, content)
-            val root = unwrap(content)
-            val folders = if (hasToc(root)) listOf(root to tocName(root)!!) else childDirs(root).map { it to (tocName(it) ?: it.name) }
-            if (folders.isEmpty()) throw IOException("no addon folders in ${zip.name}")
-            if (folders.map { it.second.lowercase() }.distinct().size != folders.size) throw IOException("two addons named alike in ${zip.name}")
-            swapIn(folders, addonsDir)
-            return folders.map { it.second }.sorted()
-        } finally {
-            staging.deleteRecursively()
-        }
+    fun install(zip: File, folder: AddonFolder): List<String> = folder.staging { staging ->
+        val content = File(staging, "content")
+        extract(zip, content)
+        val root = unwrap(content)
+        val folders = if (hasToc(root)) listOf(root to tocName(root)!!) else childDirs(root).map { it to (tocName(it) ?: it.name) }
+        if (folders.isEmpty()) throw IOException("no addon folders in ${zip.name}")
+        if (folders.map { it.second.lowercase() }.distinct().size != folders.size) throw IOException("two addons named alike in ${zip.name}")
+        folder.swapIn(folders)
+        folders.map { it.second }.sorted()
     }
+
+    fun install(zip: File, addonsDir: File): List<String> = install(zip, FileAddonFolder(addonsDir))
 
     private fun extract(zip: File, dest: File) {
         val destPath = dest.canonicalFile.toPath()
@@ -111,37 +103,7 @@ object AddonArchive {
         }
         if (matchesFolder) return dir.name
         val bases = tocs.map { it.replace(flavorSuffix, "") }
-        return bases.groupingBy { it }.eachCount().maxBy { it.value }.key.takeIf(::plainName)
+        return bases.groupingBy { it }.eachCount().maxBy { it.value }.key.takeIf(AddonFolder::plainName)
             ?: throw IOException("unsafe path")
-    }
-
-    private fun plainName(name: String) = name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name
-
-    private fun swapIn(folders: List<Pair<File, String>>, addonsDir: File) {
-        val nonce = System.nanoTime()
-        val done = mutableListOf<Pair<File, File?>>() // target to its backup
-        try {
-            for ((folder, name) in folders) {
-                val target = File(addonsDir, name)
-                var backup: File? = null
-                if (target.exists()) {
-                    backup = File(addonsDir, ".$name.old-$nonce")
-                    if (!target.renameTo(backup)) throw IOException("cannot move aside ${target.name}")
-                }
-                done += target to backup
-                if (!folder.renameTo(target)) throw IOException("cannot move $name into place")
-            }
-        } catch (e: IOException) {
-            for ((target, backup) in done.asReversed()) {
-                if (backup != null) {
-                    target.deleteRecursively()
-                    backup.renameTo(target)
-                } else {
-                    target.deleteRecursively()
-                }
-            }
-            throw e
-        }
-        done.forEach { (_, backup) -> backup?.deleteRecursively() }
     }
 }

@@ -14,11 +14,8 @@ object AddonScanner {
      * `X-Wago-ID`, or when one depends on a sibling with the same name prefix (`DBM-Core` +
      * `DBM-StatusBarTimers`).
      */
-    fun scan(addonsDir: File, known: List<InstalledAddon>, now: Long = System.currentTimeMillis(), target: AddonTarget = AddonTarget.FOREVER): List<InstalledAddon> {
-        val present = addonsDir.listFiles()
-            .orEmpty()
-            .filter { it.isDirectory && !it.name.startsWith(".") }
-            .associateBy { it.name }
+    fun scan(folder: AddonFolder, known: List<InstalledAddon>, now: Long = System.currentTimeMillis(), target: AddonTarget = AddonTarget.FOREVER): List<InstalledAddon> {
+        val present = folder.names().toSet()
 
         val kept = known.mapNotNull { record ->
             val folders = record.folders.filter { it in present }
@@ -26,16 +23,20 @@ object AddonScanner {
         }
         val claimed = kept.flatMap { it.folders }.toSet()
 
-        val infos = present.values
-            .filter { it.name !in claimed }
-            .sortedBy { it.name.lowercase() }
-            .mapNotNull { dir ->
+        val infos = present
+            .filter { it !in claimed }
+            .sortedBy { it.lowercase() }
+            .mapNotNull { name ->
+                val dir = folder.tocs(name)
                 val toc = FlavorRules.pickToc(dir, target) ?: return@mapNotNull null
                 FolderInfo(dir.name, toc, FlavorRules.readTocs(dir))
             }
 
         return kept + group(infos).map { toRecord(it, now, target) }
     }
+
+    fun scan(addonsDir: File, known: List<InstalledAddon>, now: Long = System.currentTimeMillis(), target: AddonTarget = AddonTarget.FOREVER): List<InstalledAddon> =
+        scan(FileAddonFolder(addonsDir), known, now, target)
 
     private fun group(infos: List<FolderInfo>): List<List<FolderInfo>> {
         val parent = IntArray(infos.size) { it }

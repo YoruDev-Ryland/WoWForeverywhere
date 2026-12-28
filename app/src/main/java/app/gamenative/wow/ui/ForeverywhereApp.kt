@@ -72,7 +72,7 @@ fun ForeverywhereApp(
     val addonsState = rememberUpdatedState(addonsNow)
     // Addon manager mode: the app only manages this folder's addons, for a game run some other way.
     var addonFolder by remember { mutableStateOf(AddonMode.folder(context)) }
-    val modeAddons = remember(addonFolder) { addonFolder?.let { AddonsController(it.addonsDir, it.version ?: GameVersion.FOREVER, scope, context) } }
+    val modeAddons = remember(addonFolder) { addonFolder?.let { AddonsController(it.open(context), it.version ?: GameVersion.FOREVER, scope, context) } }
     val modeAddonsState = rememberUpdatedState(modeAddons)
 
     // Decided once: recomputing it would rebuild the graph and drop first-run mid-way when an install appears.
