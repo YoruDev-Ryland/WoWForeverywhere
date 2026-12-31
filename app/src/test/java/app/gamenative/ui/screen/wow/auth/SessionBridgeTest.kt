@@ -23,6 +23,15 @@ class SessionBridgeTest {
         }
     }
 
+    @Test fun configCarriesTheChosenAccountOnlyWhenThereIsOne() {
+        SessionBridge().use { assertEquals(3, it.config.split("\n").size) }
+        SessionBridge("WoW1").use {
+            val lines = it.config.split("\n")
+            assertEquals(listOf("WoW1", ""), lines.drop(2))
+            assertEquals(64, lines[1].length)
+        }
+    }
+
     @Test fun authenticatesBothSidesAndHandsOffOneCredential() {
         val executor = Executors.newSingleThreadExecutor()
         try {

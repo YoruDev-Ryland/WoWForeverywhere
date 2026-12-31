@@ -55,7 +55,7 @@ def main():
         init = subprocess.run([args.wine, str(bridge)], env=env, capture_output=True, timeout=90)
         assert init.returncode == 2, (init.returncode, init.stderr.decode(errors="replace"))
 
-        def attempt(name, token=b"synthetic-unit-test-token", bad_nonce=False, login_file=False):
+        def attempt(name, token=b"synthetic-unit-test-token", bad_nonce=False, login_file=False, account=""):
             config, marker = root / (name + ".cfg"), root / (name + ".marker")
             nonce = secrets.token_bytes(32)
             stale = root / "login.txt"
@@ -65,10 +65,10 @@ def main():
                 listener.bind(("127.0.0.1", 0))
                 listener.listen(1)
                 listener.settimeout(30)
-                config.write_text(f"{listener.getsockname()[1]}\n{nonce.hex()}\n", encoding="ascii")
+                config.write_text(f"{listener.getsockname()[1]}\n{nonce.hex()}\n" + (f"{account}\n" if account else ""), encoding="utf-8")
                 config.chmod(0o600)
                 process = subprocess.Popen([args.wine, str(bridge), windows(config), windows(child),
-                                            "--validate", windows(marker)], env=env,
+                                            "--validate-account" if account else "--validate", windows(marker)], env=env,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 try:
                     with listener.accept()[0] as peer:
@@ -109,6 +109,8 @@ def main():
         assert attempt("oversized", token=b"a" * 2049) == b"ERROR:8"
         assert attempt("invalid_ascii", token=b"test\0token") == b"ERROR:8"
         assert attempt("stale_file", login_file=True) == b"ERROR:9"
+        # Without a choice after one with it, the earlier account must be gone.
+        assert attempt("account", account="J\u00f6rg 1") == b"STARTED"
         assert attempt("success") == b"STARTED"
         clean_marker = root / "clean.marker"
         probe = subprocess.run([args.wine, str(child), "--probe-clean", windows(clean_marker)],
@@ -119,7 +121,7 @@ def main():
         result = subprocess.run([args.wine, str(bridge), windows(malformed), windows(child)],
                                 env=env, capture_output=True, timeout=30)
         assert result.returncode == 2 and not malformed.exists()
-        print("Wine bridge integration passed: nonce, frame bounds, login.txt refusal, DPAPI, child lifetime, cleanup")
+        print("Wine bridge integration passed: nonce, frame bounds, login.txt refusal, DPAPI, WoW account, child lifetime, cleanup")
 
 
 if __name__ == "__main__":
