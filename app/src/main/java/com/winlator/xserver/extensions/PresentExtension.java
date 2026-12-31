@@ -73,7 +73,7 @@ public class PresentExtension implements Extension {
     private volatile boolean choreographerChecked = false;
     private final Object choreographerLock = new Object();
 
-    private Thread cpuPacerThread = null;
+    private volatile Thread cpuPacerThread = null;
     private final java.util.concurrent.PriorityBlockingQueue<PendingIdle> cpuQueue =
             new java.util.concurrent.PriorityBlockingQueue<>(11,
                     java.util.Comparator.comparingLong(p -> p.targetNs));
@@ -84,10 +84,15 @@ public class PresentExtension implements Extension {
         this.frameRateLimit = Math.max(0, limit);
     }
 
+    /** Stops the pacing thread. The next present starts it again. */
     public void close() {
-        if (cpuPacerThread != null) {
-            cpuPacerThread.interrupt();
+        synchronized (choreographerLock) {
+            Thread pacer = cpuPacerThread;
+            if (pacer == null) return;
             cpuPacerThread = null;
+            choreographerChecked = false;
+            pacer.interrupt();
+            cpuQueue.clear();
         }
     }
 
@@ -113,23 +118,19 @@ public class PresentExtension implements Extension {
     private void startCpuPacer() {
         if (cpuPacerThread != null) return;
         cpuPacerThread = new Thread(() -> {
+            // Sleeps until the next pixmap is due, or until scheduleIdleNotify() wakes it for a new one. An unpark()
+            // that comes before the park() isn't lost: the next park() returns at once.
             while (!Thread.interrupted()) {
                 PendingIdle p = cpuQueue.peek();
                 if (p == null) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    java.util.concurrent.locks.LockSupport.park();
                     continue;
                 }
-                long now = System.nanoTime();
-                if (now >= p.targetNs) {
-                    if (cpuQueue.remove(p)) {
-                        sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
-                    }
-                } else {
-                    long diff = p.targetNs - now;
-                    if (diff > 2_000_000L)
-                        java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-                    else
-                        Thread.yield();
+                long wait = p.targetNs - System.nanoTime();
+                if (wait > 0) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(wait);
+                } else if (cpuQueue.remove(p)) {
+                    sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
                 }
             }
         }, "PresentPacer-CPU");
@@ -211,6 +212,7 @@ public class PresentExtension implements Extension {
                 }
             }
             cpuQueue.offer(new PendingIdle(window, pixmap, serial, idleFence, fireTime, 0));
+            java.util.concurrent.locks.LockSupport.unpark(cpuPacerThread);
         }
     }
 
