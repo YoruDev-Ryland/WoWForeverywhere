@@ -383,6 +383,17 @@ The frame-generation compute passes are built from shaders extracted at runtime 
 user's own `Lossless.dll` (Lossless Scaling on Steam). The DLL and its shaders are not
 distributed with GameNative.
 
+## DXVK for the Snapdragon 8 Elite (modified)
+
+**Library:** DXVK 2.4.1 (`d3d11.dll`, `dxgi.dll`), changed by `tools/dxvk-8elite/dxvk-2.4.1-8elite.patch`
+**Authors:** Philip Rebohle, Joshua Ashton and DXVK contributors
+**Source:** https://github.com/doitsujin/dxvk (tag v2.4.1) plus the patch above; built by `tools/dxvk-8elite/build.sh`
+**License:** zlib/libpng
+
+This is not the original DXVK. Please report problems with it to this project, not to DXVK.
+
+---
+
 ## dxbc (DXVK shader translator)
 
 **Library:** dxbc, DXVK's DXBC-to-SPIR-V compiler extracted as a standalone library

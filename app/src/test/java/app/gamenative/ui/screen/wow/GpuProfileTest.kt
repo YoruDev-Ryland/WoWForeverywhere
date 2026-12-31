@@ -53,6 +53,49 @@ class GpuProfileTest {
     }
 
     @Test
+    fun onlyTheSnapdragon8EliteIsDetectedAsOne() {
+        // AYN Odin 3 Portal: Adreno 830, but its chip calls itself CQ8725S.
+        assertTrue(isSnapdragon8Elite("Adreno (TM) 830", "CQ8725S"))
+        assertTrue(isSnapdragon8Elite("Adreno (TM) 830", "SM8750"))
+        assertTrue(isSnapdragon8Elite("", "CQ8725S"))
+        assertTrue(isSnapdragon8Elite("", "SM8750-AB"))
+        // 8s Gen 4, 8 Gen 5, 8 Elite Gen 5, and the Adreno 850.
+        assertFalse(isSnapdragon8Elite("Adreno (TM) 825", "SM8735"))
+        assertFalse(isSnapdragon8Elite("Adreno (TM) 829", "SM8845"))
+        assertFalse(isSnapdragon8Elite("Adreno (TM) 840", "SM8850"))
+        assertFalse(isSnapdragon8Elite("Adreno (TM) 850", ""))
+        assertFalse(isSnapdragon8Elite("", "SM8850"))
+        assertFalse(isSnapdragon8Elite("Adreno (TM) 740", "SM8550"))
+        assertFalse(isSnapdragon8Elite("", ""))
+    }
+
+    @Test
+    fun onlyThe8EliteProfileChangesDxvkAndThreads() {
+        val others = listOf(GpuProfile.ADRENO_740, GpuProfile.ADRENO_750, GpuProfile.ADRENO_8XX, GpuProfile.QUEST, GpuProfile.ADRENO_722, GpuProfile.ADRENO_85X)
+        for (gpu in others) {
+            assertEquals(DXVK_VERSION, gpu.dxvk)
+            assertEquals("", gpu.env)
+            assertFalse(gpu.mainThreadOnFastCores)
+        }
+        assertEquals(DXVK_8_ELITE_VERSION, GpuProfile.ADRENO_830.dxvk)
+        assertTrue(GpuProfile.ADRENO_830.mainThreadOnFastCores)
+        assertEquals(GpuProfile.ADRENO_8XX.screenSize, GpuProfile.ADRENO_830.screenSize)
+        assertEquals(GpuProfile.ADRENO_8XX.tuDebug, GpuProfile.ADRENO_830.tuDebug)
+    }
+
+    @Test
+    fun missing8EliteComponentsFallBackToTheUsualOnes() {
+        val gpu = GpuProfile.ADRENO_830
+        assertEquals(gpu, gpu.withInstalled({ true }, { true }))
+        val noDxvk = gpu.withInstalled({ true }, { false })
+        assertEquals(DXVK_VERSION, noDxvk.dxvk)
+        assertEquals("", noDxvk.env)
+        assertEquals(ADRENO_830_DRIVER, noDxvk.driver)
+        assertEquals(ADRENO_8XX_DRIVER, gpu.withInstalled({ false }, { true }).driver)
+        assertEquals(GpuProfile.ADRENO_740, GpuProfile.ADRENO_740.withInstalled({ false }, { false }))
+    }
+
+    @Test
     fun adreno850AndNewerGetTheirOwnProfile() {
         // RedMagic 12 Pro, #76 and #78.
         assertTrue(isAdreno85x("Adreno (TM) 850"))

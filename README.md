@@ -55,7 +55,7 @@ The game runs as Blizzard's own Windows ARM64 client under Wine, with DXVK and a
 | Retroid Pocket 6 | Snapdragon 8 Gen 2 | Reported working |
 | Retroid Pocket G2 | Snapdragon G2 Gen 2 | Reported working at 720p, graphics quality 4 |
 | AYN Odin 2 / Odin 2 Mini | Snapdragon 8 Gen 2 | Expected to work |
-| AYN Odin 3 / Odin Portal | Snapdragon 8 Elite | Supported through the bundled Adreno 8xx driver |
+| AYN Odin 3 / Odin Portal | Snapdragon 8 Elite | Supported, with a driver and DXVK tuned for this chip |
 | Xiaomi tablet (model 25097RP43G) | Snapdragon 8s Gen 4 | Reported working |
 | Poco F7 | Snapdragon 8s Gen 4 | Reported working (upstream) |
 | OnePlus 15r | Snapdragon 8 Gen 5 | Reported working in-world (upstream) |
@@ -216,6 +216,7 @@ Requirements: JDK 17 or 21 and the Android SDK.
 
 ```bash
 tools/fetch_components.sh          # Wine, DXVK and Turnip runtime archives (~130 MB, checksummed)
+tools/dxvk-8elite/build.sh DIR     # optional: DXVK for the Snapdragon 8 Elite, with llvm-mingw in DIR
 ./gradlew assembleModernRelease    # app/build/outputs/apk/modern/release/app-modern-release.apk
 ./gradlew testModernDebugUnitTest
 ```

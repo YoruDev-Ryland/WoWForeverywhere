@@ -890,8 +890,14 @@ internal fun Throwable.isPermissionDenied() =
 internal const val DEFAULT_DRIVER = "Turnip-WoW-scheduler-test"
 internal const val ADRENO_8XX_DRIVER = "Turnip-V32-RP6sched"
 
+/** GameNative's Turnip v27.0.0-GN2. Only installed on the Snapdragon 8 Elite, the only GPU it was measured on. */
+internal const val ADRENO_830_DRIVER = "Turnip-v27.0.0-GN2"
+
 private const val PROTON_VERSION = "proton-11.0-90624-arm64ec"
-private const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
+internal const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
+
+/** The same DXVK 2.4.1 with tools/dxvk-8elite/dxvk-2.4.1-8elite.patch. Its changes are off unless [GpuProfile.env] turns them on. */
+internal const val DXVK_8_ELITE_VERSION = "2.4.1-wow-aarch64-8elite"
 
 internal data class GpuProfile(
     val driver: String,
@@ -901,10 +907,42 @@ internal data class GpuProfile(
     val edition: String,
     /** MB of video memory the game is told it has; 0 leaves it to the driver. */
     val maxDeviceMemory: Int = 0,
+    /** The bundled DXVK build, an entry of contents/DXVK. */
+    val dxvk: String = DXVK_VERSION,
+    /** Extra environment variables for the game, separated by spaces. */
+    val env: String = "",
+    /** Keep the game's main thread on the fastest cores, see [com.winlator.core.GameThreadPlacement]. */
+    val mainThreadOnFastCores: Boolean = false,
 ) {
+    /**
+     * This profile with the usual driver or DXVK in place of one that isn't installed, so that a build without the
+     * optional 8 Elite components still starts the game.
+     */
+    fun withInstalled(hasDriver: (String) -> Boolean, hasDxvk: (String) -> Boolean): GpuProfile {
+        var profile = this
+        if (driver == ADRENO_830_DRIVER && !hasDriver(driver)) profile = profile.copy(driver = ADRENO_8XX_DRIVER)
+        if (dxvk != DXVK_VERSION && !hasDxvk(dxvk)) profile = profile.copy(dxvk = DXVK_VERSION, env = "")
+        return profile
+    }
+
     companion object {
         val ADRENO_740 = GpuProfile(DEFAULT_DRIVER, "noconform", "1920x1080", "Adreno 740", "Snapdragon 8 Series / Adreno 740")
         val ADRENO_8XX = GpuProfile(ADRENO_8XX_DRIVER, "noconform,sysmem", "1280x720", "Adreno 8xx", "Snapdragon 8 Elite / Adreno 8xx")
+
+        /**
+         * Snapdragon 8 Elite (Adreno 830), measured on an AYN Odin 3 Portal: a newer Turnip and a DXVK that skips two
+         * things WoW doesn't need on this chip. DXVK_ASYNC_READBACK doesn't wait for the GPU before a small read-back,
+         * and DXVK_SHARE_COPIES shares memory between two buffers where WoW copies all of one into the other. Other
+         * Adreno 8xx GPUs keep [ADRENO_8XX], because none of this was tried there.
+         */
+        val ADRENO_830 = ADRENO_8XX.copy(
+            driver = ADRENO_830_DRIVER,
+            label = "Adreno 830",
+            edition = "Snapdragon 8 Elite / Adreno 830",
+            dxvk = DXVK_8_ELITE_VERSION,
+            env = "DXVK_ASYNC_READBACK=1 DXVK_SHARE_COPIES=1",
+            mainThreadOnFastCores = true,
+        )
 
         /**
          * Meta Quest 3 / 3S: the headset's own driver ("System"), because every Turnip build runs out of
@@ -933,6 +971,10 @@ internal data class GpuProfile(
         fun detect(context: Context) = when {
             isMetaQuest3(Build.MANUFACTURER, Build.MODEL, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "") -> QUEST
             isAdreno85x(runCatching { GPUInformation.getRenderer(context) }.getOrNull().orEmpty()) -> ADRENO_85X
+            isSnapdragon8Elite(
+                runCatching { GPUInformation.getRenderer(context) }.getOrNull().orEmpty(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else "",
+            ) -> ADRENO_830
             isAdreno8xxDevice(context) -> ADRENO_8XX
             isAdreno750Device(context) -> ADRENO_750
             isAdreno722(runCatching { GPUInformation.getRenderer(context) }.getOrNull().orEmpty()) -> ADRENO_722
@@ -970,6 +1012,17 @@ internal fun isAdreno8xx(renderer: String, socModel: String, hardware: String): 
     Regex("""adreno\D*8\d\d""", RegexOption.IGNORE_CASE).containsMatchIn(renderer) ||
         listOf("SM8735", "SM8750", "SM8845", "SM8850").any { socModel.contains(it, ignoreCase = true) } ||
         hardware.contains("sun", ignoreCase = true)
+
+/**
+ * The Snapdragon 8 Elite: the renderer says "Adreno (TM) 830". Without a renderer name, the chip is an SM8750 or the
+ * CQ8725 of the AYN Odin 3. The 8s Gen 4 (825), 8 Gen 5 (829) and 8 Elite Gen 5 (840) are different GPUs.
+ */
+internal fun isSnapdragon8Elite(renderer: String, socModel: String): Boolean =
+    if (renderer.isNotBlank()) {
+        Regex("""adreno\D*830\b""", RegexOption.IGNORE_CASE).containsMatchIn(renderer)
+    } else {
+        listOf("SM8750", "CQ8725").any { socModel.startsWith(it, ignoreCase = true) }
+    }
 
 /** The display socket Wine connects to: TMPDIR (imagefs/usr/tmp) + /.X11-unix/X0. */
 internal fun xSocketPath(imageFsRoot: File) = "${imageFsRoot.path}/usr/tmp/.X11-unix/X0"
@@ -1029,7 +1082,7 @@ internal fun prepareLaunch(
     // On an SD card set up as internal storage (/mnt/expand/<id>/...) the game's display socket path is too long for
     // Linux, so the game would close as it opens its window (#70). Say so instead.
     check(fitsSocketPath(xSocketPath(ImageFs.find(context).rootDir))) { context.getString(R.string.fw_adopted_storage_path_too_long) }
-    installBundledComponents(context, onStatus)
+    installBundledComponents(context, gpu, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
     try {
@@ -1062,8 +1115,12 @@ internal fun prepareLaunch(
 
     onStatus(context.getString(R.string.fw_configuring_container, gpu.label))
     val containerManager = ContainerManager(context)
-    val launchGpu = app.gamenative.wow.GraphicsDrivers.applyTo(context, gpu)
-    Timber.i("Graphics driver: ${launchGpu.driver}${if (launchGpu.driver != gpu.driver) " (picked in Settings)" else ""}")
+    val installedGpu = gpu.withInstalled(
+        hasDriver = { app.gamenative.wow.GraphicsDrivers.isInstalled(app.gamenative.wow.GraphicsDrivers.driversDir(context), it) },
+        hasDxvk = { File(dxvkDir(context, it), "profile.json").exists() },
+    )
+    val launchGpu = app.gamenative.wow.GraphicsDrivers.applyTo(context, installedGpu)
+    Timber.i("Graphics driver: ${launchGpu.driver}${if (launchGpu.driver != installedGpu.driver) " (picked in Settings)" else ""}, DXVK ${launchGpu.dxvk}")
     val config = containerConfig(gameRoot, product, launchGpu, screenSize)
     val container = containerManager.getContainerById(CONTAINER_ID)
     if (container == null) {
@@ -1092,6 +1149,7 @@ internal fun prepareLaunch(
         })
         FrameGeneration.setUsedLastLaunch(context, frameGeneration)
         putExtra(LsfgVkManager.EXTRA_ARMED, frameGeneration.toString())
+        putExtra(com.winlator.core.GameThreadPlacement.EXTRA, launchGpu.mainThreadOnFastCores.toString())
         saveData()
     }
     return CONTAINER_ID
@@ -1099,7 +1157,7 @@ internal fun prepareLaunch(
 
 private fun containerConfig(gameRoot: File, product: WowProduct, gpu: GpuProfile, screenSize: String): JSONObject {
     val samsungEnv = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) " FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1" else ""
-    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox${if (gpu.tuDebug.isNotEmpty()) " TU_DEBUG=${gpu.tuDebug}" else ""} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144$samsungEnv"
+    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox${if (gpu.tuDebug.isNotEmpty()) " TU_DEBUG=${gpu.tuDebug}" else ""} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144$samsungEnv${if (gpu.env.isNotEmpty()) " ${gpu.env}" else ""}"
     return JSONObject().apply {
         put("id", CONTAINER_ID)
         put("name", "WoW Forever")
@@ -1109,8 +1167,8 @@ private fun containerConfig(gameRoot: File, product: WowProduct, gpu: GpuProfile
         put("graphicsDriverVersion", gpu.driver)
         put("graphicsDriverConfig", graphicsDriverConfig(gpu))
         put("displayRenderer", "vulkan")
-        put("dxwrapper", "dxvk-$DXVK_VERSION-1")
-        put("dxwrapperConfig", "version=$DXVK_VERSION-1")
+        put("dxwrapper", "dxvk-${gpu.dxvk}-1")
+        put("dxwrapperConfig", "version=${gpu.dxvk}-1")
         put("wineVersion", "$PROTON_VERSION-1")
         put("containerVariant", "bionic")
         put("fexcoreVersion", "2609-0")
@@ -1326,9 +1384,13 @@ internal fun installPortal(root: File, product: WowProduct): String {
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")
 
-private fun installBundledComponents(context: Context, onStatus: (String) -> Unit) {
+private fun dxvkDir(context: Context, version: String) =
+    File(ContentsManager.getContentTypeDir(context, ContentProfile.ContentType.CONTENT_TYPE_DXVK), version)
+
+private fun installBundledComponents(context: Context, gpu: GpuProfile, onStatus: (String) -> Unit) {
     installDriver(context, DEFAULT_DRIVER, "turnip-wow-scheduler-test.zip", onStatus)
     installDriver(context, ADRENO_8XX_DRIVER, "turnip-V32-RP6sched.zip", onStatus)
+    if (gpu.driver == ADRENO_830_DRIVER) installDriver(context, ADRENO_830_DRIVER, "Turnip_v27.0.0-GN2.zip", onStatus)
 
     val protonDir = File(ImageFs.getSharedProtonDir(context), PROTON_VERSION)
     if (!File(protonDir, "profile.json").exists() || !File(protonDir, "bin/wine").exists()) {
@@ -1340,10 +1402,11 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
         }
     }
 
-    val dxvkDir = File(ContentsManager.getContentTypeDir(context, ContentProfile.ContentType.CONTENT_TYPE_DXVK), DXVK_VERSION)
-    if (!File(dxvkDir, "profile.json").exists()) {
+    for (version in setOf(DXVK_VERSION, gpu.dxvk)) {
+        val dxvkDir = dxvkDir(context, version)
+        if (File(dxvkDir, "profile.json").exists()) continue
         onStatus(context.getString(R.string.fw_extracting_dxvk))
-        if (!extractBundledWcp(context, "dxvk-$DXVK_VERSION.wcp", dxvkDir)) Timber.e("Failed to extract DXVK")
+        if (!extractBundledWcp(context, "dxvk-$version.wcp", dxvkDir)) Timber.e("Failed to extract DXVK $version")
     }
 
     ImageFsInstaller.ensureBionicLib(context, ImageFs.find(context).rootDir)

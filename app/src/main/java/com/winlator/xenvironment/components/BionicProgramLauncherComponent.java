@@ -437,6 +437,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             FileUtils.chmod(box64File, 0755);
         }
 
+        if (container != null && "true".equals(container.getExtra(com.winlator.core.GameThreadPlacement.EXTRA))) {
+            String executable = container.getExecutablePath();
+            com.winlator.core.GameThreadPlacement.watch(executable.substring(executable.lastIndexOf('\\') + 1));
+        }
+
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir != null ? workingDir : rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
