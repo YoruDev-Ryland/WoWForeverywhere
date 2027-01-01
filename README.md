@@ -217,6 +217,7 @@ Requirements: JDK 17 or 21 and the Android SDK.
 ```bash
 tools/fetch_components.sh          # Wine, DXVK and Turnip runtime archives (~130 MB, checksummed)
 tools/dxvk-8elite/build.sh DIR     # optional: DXVK for the Snapdragon 8 Elite, with llvm-mingw in DIR
+tools/turnip-8elite/build.sh NDK   # optional: Turnip for the Snapdragon 8 Elite, with Android NDK in NDK
 ./gradlew assembleModernRelease    # app/build/outputs/apk/modern/release/app-modern-release.apk
 ./gradlew testModernDebugUnitTest
 ```

@@ -394,6 +394,17 @@ This is not the original DXVK. Please report problems with it to this project, n
 
 ---
 
+## Mesa Turnip for the Snapdragon 8 Elite (modified)
+
+**Library:** Mesa Turnip (`libvulkan_freedreno.so`), based on GameNative's `v27.0.0-gn2` and changed by `tools/turnip-8elite/turnip-27.0.0-gn2-8elite.patch`
+**Authors:** Mesa / Freedreno contributors and GameNative contributors
+**Source:** https://github.com/GameNative/mesa-turnip (tag v27.0.0-gn2) plus the patch above; built by `tools/turnip-8elite/build.sh`
+**License:** MIT
+
+This is not the original Mesa Turnip build. Please report problems with it to this project, not to Mesa or GameNative.
+
+---
+
 ## dxbc (DXVK shader translator)
 
 **Library:** dxbc, DXVK's DXBC-to-SPIR-V compiler extracted as a standalone library

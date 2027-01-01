@@ -74,25 +74,44 @@ class GpuProfileTest {
         val others = listOf(GpuProfile.ADRENO_740, GpuProfile.ADRENO_750, GpuProfile.ADRENO_8XX, GpuProfile.QUEST, GpuProfile.ADRENO_722, GpuProfile.ADRENO_85X)
         for (gpu in others) {
             assertEquals(DXVK_VERSION, gpu.dxvk)
+            assertEquals("", gpu.driverEnv)
             assertEquals("", gpu.env)
             assertFalse(gpu.mainThreadOnFastCores)
         }
+        assertEquals(ADRENO_830_DRIVER, GpuProfile.ADRENO_830.driver)
         assertEquals(DXVK_8_ELITE_VERSION, GpuProfile.ADRENO_830.dxvk)
+        assertEquals("noconform", GpuProfile.ADRENO_830.tuDebug)
         assertTrue(GpuProfile.ADRENO_830.mainThreadOnFastCores)
         assertEquals(GpuProfile.ADRENO_8XX.screenSize, GpuProfile.ADRENO_830.screenSize)
-        assertEquals(GpuProfile.ADRENO_8XX.tuDebug, GpuProfile.ADRENO_830.tuDebug)
     }
 
     @Test
     fun missing8EliteComponentsFallBackToTheUsualOnes() {
         val gpu = GpuProfile.ADRENO_830
         assertEquals(gpu, gpu.withInstalled({ true }, { true }))
+
         val noDxvk = gpu.withInstalled({ true }, { false })
-        assertEquals(DXVK_VERSION, noDxvk.dxvk)
-        assertEquals("", noDxvk.env)
-        assertEquals(ADRENO_830_DRIVER, noDxvk.driver)
-        assertEquals(ADRENO_8XX_DRIVER, gpu.withInstalled({ false }, { true }).driver)
+        assertEquals(gpu.copy(dxvk = DXVK_VERSION, env = ""), noDxvk)
+
+        val noDriver = gpu.withInstalled({ false }, { true })
+        assertEquals(ADRENO_8XX_DRIVER, noDriver.driver)
+        assertEquals(GpuProfile.ADRENO_8XX.tuDebug, noDriver.tuDebug)
+        assertEquals("", noDriver.driverEnv)
+        assertEquals(gpu.dxvk, noDriver.dxvk)
+        assertEquals(gpu.env, noDriver.env)
+
         assertEquals(GpuProfile.ADRENO_740, GpuProfile.ADRENO_740.withInstalled({ false }, { false }))
+    }
+
+    @Test
+    fun pickingAnotherDriverOnlyDropsThe8EliteDriversSettings() {
+        val picked = GpuProfile.ADRENO_830.withDriver("System")
+        assertEquals(GpuProfile.ADRENO_8XX.tuDebug, picked.tuDebug)
+        assertEquals("", picked.driverEnv)
+        assertEquals(GpuProfile.ADRENO_830.env, picked.env)
+        assertEquals(GpuProfile.ADRENO_830, GpuProfile.ADRENO_830.withDriver(ADRENO_830_DRIVER))
+        // Every other device keeps its own flags, whichever driver is picked.
+        assertEquals(GpuProfile.ADRENO_740.copy(driver = ADRENO_8XX_DRIVER), GpuProfile.ADRENO_740.withDriver(ADRENO_8XX_DRIVER))
     }
 
     @Test

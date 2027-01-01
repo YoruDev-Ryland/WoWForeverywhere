@@ -890,8 +890,8 @@ internal fun Throwable.isPermissionDenied() =
 internal const val DEFAULT_DRIVER = "Turnip-WoW-scheduler-test"
 internal const val ADRENO_8XX_DRIVER = "Turnip-V32-RP6sched"
 
-/** GameNative's Turnip v27.0.0-GN2. Only installed on the Snapdragon 8 Elite, the only GPU it was measured on. */
-internal const val ADRENO_830_DRIVER = "Turnip-v27.0.0-GN2"
+/** GameNative's Turnip v27.0.0-GN2 with tools/turnip-8elite/turnip-27.0.0-gn2-8elite.patch. Only installed on the Snapdragon 8 Elite. */
+internal const val ADRENO_830_DRIVER = "Turnip-v27.0.0-GN2-8elite"
 
 private const val PROTON_VERSION = "proton-11.0-90624-arm64ec"
 internal const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
@@ -909,18 +909,25 @@ internal data class GpuProfile(
     val maxDeviceMemory: Int = 0,
     /** The bundled DXVK build, an entry of contents/DXVK. */
     val dxvk: String = DXVK_VERSION,
-    /** Extra environment variables for the game, separated by spaces. */
+    /** Environment variables for [dxvk], separated by spaces. */
     val env: String = "",
+    /** Environment variables for [driver], separated by spaces. */
+    val driverEnv: String = "",
     /** Keep the game's main thread on the fastest cores, see [com.winlator.core.GameThreadPlacement]. */
     val mainThreadOnFastCores: Boolean = false,
 ) {
+    /** This profile on the driver [name]. What was set up for the 8 Elite's own driver doesn't go to another one. */
+    fun withDriver(name: String): GpuProfile =
+        if (driver == ADRENO_830_DRIVER && name != driver) copy(driver = name, tuDebug = ADRENO_8XX.tuDebug, driverEnv = "")
+        else copy(driver = name)
+
     /**
      * This profile with the usual driver or DXVK in place of one that isn't installed, so that a build without the
      * optional 8 Elite components still starts the game.
      */
     fun withInstalled(hasDriver: (String) -> Boolean, hasDxvk: (String) -> Boolean): GpuProfile {
         var profile = this
-        if (driver == ADRENO_830_DRIVER && !hasDriver(driver)) profile = profile.copy(driver = ADRENO_8XX_DRIVER)
+        if (driver == ADRENO_830_DRIVER && !hasDriver(driver)) profile = profile.withDriver(ADRENO_8XX_DRIVER)
         if (dxvk != DXVK_VERSION && !hasDxvk(dxvk)) profile = profile.copy(dxvk = DXVK_VERSION, env = "")
         return profile
     }
@@ -930,17 +937,20 @@ internal data class GpuProfile(
         val ADRENO_8XX = GpuProfile(ADRENO_8XX_DRIVER, "noconform,sysmem", "1280x720", "Adreno 8xx", "Snapdragon 8 Elite / Adreno 8xx")
 
         /**
-         * Snapdragon 8 Elite (Adreno 830), measured on an AYN Odin 3 Portal: a newer Turnip and a DXVK that skips two
-         * things WoW doesn't need on this chip. DXVK_ASYNC_READBACK doesn't wait for the GPU before a small read-back,
-         * and DXVK_SHARE_COPIES shares memory between two buffers where WoW copies all of one into the other. Other
-         * Adreno 8xx GPUs keep [ADRENO_8XX], because none of this was tried there.
+         * Snapdragon 8 Elite (Adreno 830), measured on an AYN Odin 3 Portal. Its Turnip has a shader scheduler that
+         * keeps WoW's big compute shaders from running out of registers (TU_SCHED_ADAPTIVE), and picks tiled or direct
+         * rendering per pass. Its DXVK skips two things WoW doesn't need on this chip: DXVK_ASYNC_READBACK doesn't wait
+         * for the GPU before a small read-back, and DXVK_SHARE_COPIES shares memory between two buffers where WoW copies
+         * all of one into the other. Other Adreno 8xx GPUs keep [ADRENO_8XX], because none of this was tried there.
          */
         val ADRENO_830 = ADRENO_8XX.copy(
             driver = ADRENO_830_DRIVER,
+            tuDebug = "noconform",
             label = "Adreno 830",
             edition = "Snapdragon 8 Elite / Adreno 830",
             dxvk = DXVK_8_ELITE_VERSION,
             env = "DXVK_ASYNC_READBACK=1 DXVK_SHARE_COPIES=1",
+            driverEnv = "TU_SCHED_ADAPTIVE=1 TU_AUTOTUNE_ALGO=bandwidth",
             mainThreadOnFastCores = true,
         )
 
@@ -1157,7 +1167,7 @@ internal fun prepareLaunch(
 
 private fun containerConfig(gameRoot: File, product: WowProduct, gpu: GpuProfile, screenSize: String): JSONObject {
     val samsungEnv = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) " FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1" else ""
-    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox${if (gpu.tuDebug.isNotEmpty()) " TU_DEBUG=${gpu.tuDebug}" else ""} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144$samsungEnv${if (gpu.env.isNotEmpty()) " ${gpu.env}" else ""}"
+    val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox${if (gpu.tuDebug.isNotEmpty()) " TU_DEBUG=${gpu.tuDebug}" else ""} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144$samsungEnv${if (gpu.env.isNotEmpty()) " ${gpu.env}" else ""}${if (gpu.driverEnv.isNotEmpty()) " ${gpu.driverEnv}" else ""}"
     return JSONObject().apply {
         put("id", CONTAINER_ID)
         put("name", "WoW Forever")
@@ -1390,7 +1400,7 @@ private fun dxvkDir(context: Context, version: String) =
 private fun installBundledComponents(context: Context, gpu: GpuProfile, onStatus: (String) -> Unit) {
     installDriver(context, DEFAULT_DRIVER, "turnip-wow-scheduler-test.zip", onStatus)
     installDriver(context, ADRENO_8XX_DRIVER, "turnip-V32-RP6sched.zip", onStatus)
-    if (gpu.driver == ADRENO_830_DRIVER) installDriver(context, ADRENO_830_DRIVER, "Turnip_v27.0.0-GN2.zip", onStatus)
+    if (gpu.driver == ADRENO_830_DRIVER) installDriver(context, ADRENO_830_DRIVER, "Turnip_v27.0.0-GN2-8elite.zip", onStatus)
 
     val protonDir = File(ImageFs.getSharedProtonDir(context), PROTON_VERSION)
     if (!File(protonDir, "profile.json").exists() || !File(protonDir, "bin/wine").exists()) {

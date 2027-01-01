@@ -53,7 +53,7 @@ object GraphicsDrivers {
             Timber.w("Picked graphics driver $name isn't installed, using ${gpu.driver}")
             return gpu
         }
-        return gpu.copy(driver = name)
+        return gpu.withDriver(name)
     }
 
     /** Every driver Settings offers: the built-in ones, then the added ones by name. */
