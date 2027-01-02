@@ -75,6 +75,8 @@ import os, sys, tarfile
 root, out = sys.argv[1:]
 with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as tar:
     names = sorted(os.path.relpath(os.path.join(d, n), root) for d, dirs, files in os.walk(root) for n in dirs + files)
+    # Last, because the app takes it as the sign that everything is there.
+    names.sort(key=lambda name: name == "profile.json")
     for name in names:
         info = tar.gettarinfo(os.path.join(root, name), name)
         info.uid = info.gid = info.mtime = 0

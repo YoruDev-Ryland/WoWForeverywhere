@@ -2,7 +2,7 @@
 # Builds the Turnip driver that the Snapdragon 8 Elite profile uses: GameNative's Mesa Turnip
 # v27.0.0-gn2 for Android ARM64 with turnip-27.0.0-gn2-8elite.patch, packed as an adrenotools zip.
 #   build.sh ANDROID_NDK_DIR [OUTPUT.zip]
-# Needs git, meson 1.7 or newer, ninja, bison, flex, pkg-config, and python3 (with mako, pyyaml, packaging).
+# Needs git, meson 1.7 or newer, ninja, bison, flex, glslangValidator, pkg-config, and python3 (with mako, pyyaml, packaging).
 # Set PYTHON to use the Python, and the meson next to it, of a virtual environment.
 set -euo pipefail
 
@@ -37,6 +37,8 @@ for tool in bison flex; do
     if [ -x "/opt/homebrew/opt/$tool/bin/$tool" ]; then export PATH="/opt/homebrew/opt/$tool/bin:$PATH"; fi
 done
 PKG_CONFIG_BIN="$(command -v pkg-config)"
+# Would let Mesa find this computer's libraries instead of Android's.
+unset PKG_CONFIG_PATH
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -117,6 +119,7 @@ meson setup "$WORK/build" "$WORK/mesa" \
     -Dfreedreno-kmds=kgsl \
     -Degl=disabled \
     -Dandroid-libbacktrace=disabled \
+    -Dexpat=disabled \
     -Dtu-version-tag=gn2-8elite \
     > "$WORK/meson.log" || { cat "$WORK/meson.log" >&2; exit 1; }
 
@@ -132,7 +135,7 @@ cp "$HERE/turnip-27.0.0-gn2-8elite.patch" "$PKG/licenses/"
 cat > "$PKG/meta.json" <<EOF
 {
   "schemaVersion": 1,
-  "name": "Turnip v27.0.0-GN2 (8 Elite)",
+  "name": "Turnip v27.0.0-GN2 8 Elite",
   "description": "GameNative Turnip $TURNIP_TAG (771e085118) with tools/turnip-8elite/turnip-27.0.0-gn2-8elite.patch, for the Snapdragon 8 Elite.",
   "author": "WoWForeverywhere",
   "packageVersion": "1",

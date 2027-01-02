@@ -77,10 +77,10 @@ jobs:
       - name: Build Turnip for the Snapdragon 8 Elite
         if: hashFiles('tools/turnip-8elite/build.sh') != ''
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq bison flex ninja-build pkg-config python3-venv > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq bison flex glslang-tools ninja-build pkg-config python3-venv > /dev/null
           # Mesa needs a newer Meson than Ubuntu 24.04 has.
           python3 -m venv "$RUNNER_TEMP/mesa-venv"
-          "$RUNNER_TEMP/mesa-venv/bin/pip" install -q meson==1.13.1 mako==1.4.3 pyyaml==6.0.5 packaging==26.4
+          "$RUNNER_TEMP/mesa-venv/bin/pip" install -q meson==1.13.1 mako==1.4.3 markupsafe==3.0.4 pyyaml==6.0.5 packaging==26.4
           export PYTHON="$RUNNER_TEMP/mesa-venv/bin/python"
           NDK=$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
           tools/turnip-8elite/build.sh "$ANDROID_HOME/ndk/$NDK"

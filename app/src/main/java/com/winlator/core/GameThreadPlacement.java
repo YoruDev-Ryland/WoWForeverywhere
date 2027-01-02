@@ -5,7 +5,6 @@ import android.util.Log;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Keeps the game's main thread on the device's fastest cores.
@@ -16,37 +15,55 @@ import java.util.Locale;
  */
 public final class GameThreadPlacement {
     private static final String TAG = "GameThreadPlacement";
-    private static final int ATTEMPTS = 120;
+    /** One look per second. Signing in through the browser comes first and can take many minutes. */
+    private static final int ATTEMPTS = 30 * 60;
+    private static Thread watcher;
 
     /** Container extra: "true" when the device profile asks for this. */
     public static final String EXTRA = "mainThreadOnFastCores";
 
     private GameThreadPlacement() {}
 
-    /** Looks for the process running [executable] (a file name such as Wow-arm64.exe) and places its main thread. */
-    public static void watch(String executable) {
-        final String name = executable.toLowerCase(Locale.ROOT);
+    /**
+     * Looks for the process running [executable] (a file name such as Wow-arm64.exe) and places its main thread.
+     * Replaces an earlier watch.
+     */
+    public static synchronized void watch(String executable) {
+        stop();
+        if (executable == null || executable.isEmpty()) return;
         Thread thread = new Thread(() -> {
             try {
                 long mask = fastCoreMask();
                 if (mask == 0) return;
                 for (int i = 0; i < ATTEMPTS; i++) {
                     Thread.sleep(1000);
-                    int pid = findProcess(name);
+                    int pid = findProcess(executable);
                     if (pid == 0) continue;
                     // The first seconds are loading, which is spread over many threads anyway.
                     Thread.sleep(5000);
+                    if (!isProgram(commandLine(pid), executable)) continue; // It ended meanwhile.
                     java.lang.Process taskset = new ProcessBuilder("/system/bin/taskset", "-p", Long.toHexString(mask),
                             Integer.toString(pid)).redirectErrorStream(true).start();
-                    Log.i(TAG, "main thread " + pid + " to cores 0x" + Long.toHexString(mask) + ", exit " + taskset.waitFor());
+                    String output = read(taskset.getInputStream()).trim();
+                    int exit = taskset.waitFor();
+                    Log.i(TAG, "main thread " + pid + " to cores 0x" + Long.toHexString(mask) + ", exit " + exit + (exit == 0 ? "" : ": " + output));
                     return;
                 }
+            } catch (InterruptedException e) {
+                // The session ended before the game was found.
             } catch (Exception e) {
                 Log.w(TAG, "Couldn't place the game's main thread", e);
             }
         }, "GameThreadPlacement");
         thread.setDaemon(true);
         thread.start();
+        watcher = thread;
+    }
+
+    /** Ends a watch that hasn't found the game yet. */
+    public static synchronized void stop() {
+        if (watcher != null) watcher.interrupt();
+        watcher = null;
     }
 
     /** The cores with the highest top speed, or 0 when all are the same or it can't be read. */
@@ -73,26 +90,47 @@ public final class GameThreadPlacement {
     /** Files in /proc and /sys report a size of 0 or a page, so they are read until they end. */
     private static String read(String path) throws java.io.IOException {
         try (java.io.FileInputStream in = new java.io.FileInputStream(path)) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[4096];
-            for (int count; (count = in.read(buffer)) > 0; ) out.write(buffer, 0, count);
-            return out.toString("UTF-8");
+            return read(in);
         }
     }
 
-    private static int findProcess(String name) {
-        File[] entries = new File("/proc").listFiles();
+    private static String read(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        for (int count; (count = in.read(buffer)) > 0; ) out.write(buffer, 0, count);
+        return out.toString("UTF-8");
+    }
+
+    /** The process's arguments, each ended by a NUL, or "" when it's gone. */
+    private static String commandLine(int pid) {
+        try {
+            return read("/proc/" + pid + "/cmdline");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
+     * Whether a process with this command line runs the Windows program [executable]. Wine's loader comes first and the
+     * program second. Wine's start and explorer, and the sign-in helper, also have the game's path, but further back:
+     * they start before the game and keep running.
+     */
+    static boolean isProgram(String commandLine, String executable) {
+        String[] args = commandLine.split("\0", 3);
+        for (int i = 0; i < Math.min(2, args.length); i++) {
+            String file = args[i].substring(Math.max(args[i].lastIndexOf('/'), args[i].lastIndexOf('\\')) + 1);
+            if (file.equalsIgnoreCase(executable)) return true;
+        }
+        return false;
+    }
+
+    private static int findProcess(String executable) {
+        String[] entries = new File("/proc").list();
         if (entries == null) return 0;
-        for (File entry : entries) {
-            if (!Character.isDigit(entry.getName().charAt(0))) continue;
-            String command;
-            try {
-                command = read(entry.getPath() + "/cmdline").toLowerCase(Locale.ROOT);
-            } catch (Exception e) {
-                continue; // The process ended meanwhile.
-            }
-            // The sign-in helper has the game's path among its arguments.
-            if (command.contains(name) && !command.contains("wow-session")) return Integer.parseInt(entry.getName());
+        for (String entry : entries) {
+            if (!Character.isDigit(entry.charAt(0))) continue;
+            int pid = Integer.parseInt(entry);
+            if (isProgram(commandLine(pid), executable)) return pid;
         }
         return 0;
     }

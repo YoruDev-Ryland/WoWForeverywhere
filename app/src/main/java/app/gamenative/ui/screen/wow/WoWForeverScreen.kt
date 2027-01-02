@@ -52,6 +52,7 @@ import app.gamenative.utils.renderReleaseNotes
 import app.gamenative.wow.product.WowProduct
 import app.gamenative.utils.LsfgVkManager
 import app.gamenative.wow.FrameGeneration
+import app.gamenative.wow.UnpackedAsset
 import app.gamenative.wow.product.GameRegion
 import app.gamenative.wow.product.GameRegions
 import app.gamenative.wow.product.RenderSize
@@ -1160,6 +1161,12 @@ internal fun prepareLaunch(
         FrameGeneration.setUsedLastLaunch(context, frameGeneration)
         putExtra(LsfgVkManager.EXTRA_ARMED, frameGeneration.toString())
         putExtra(com.winlator.core.GameThreadPlacement.EXTRA, launchGpu.mainThreadOnFastCores.toString())
+        // Windows' system folder has copies of DXVK's files, which are only replaced when its name changes.
+        val dxvkSource = UnpackedAsset.source(dxvkDir(context, launchGpu.dxvk))
+        if (dxvkSource.isNotEmpty() && dxvkSource != getExtra("dxvkSource")) {
+            putExtra("dxwrapper", "")
+            putExtra("dxvkSource", dxvkSource)
+        }
         saveData()
     }
     return CONTAINER_ID
@@ -1400,7 +1407,7 @@ private fun dxvkDir(context: Context, version: String) =
 private fun installBundledComponents(context: Context, gpu: GpuProfile, onStatus: (String) -> Unit) {
     installDriver(context, DEFAULT_DRIVER, "turnip-wow-scheduler-test.zip", onStatus)
     installDriver(context, ADRENO_8XX_DRIVER, "turnip-V32-RP6sched.zip", onStatus)
-    if (gpu.driver == ADRENO_830_DRIVER) installDriver(context, ADRENO_830_DRIVER, "Turnip_v27.0.0-GN2-8elite.zip", onStatus)
+    install8EliteComponents(context, gpu, onStatus)
 
     val protonDir = File(ImageFs.getSharedProtonDir(context), PROTON_VERSION)
     if (!File(protonDir, "profile.json").exists() || !File(protonDir, "bin/wine").exists()) {
@@ -1412,15 +1419,40 @@ private fun installBundledComponents(context: Context, gpu: GpuProfile, onStatus
         }
     }
 
-    for (version in setOf(DXVK_VERSION, gpu.dxvk)) {
-        val dxvkDir = dxvkDir(context, version)
-        if (File(dxvkDir, "profile.json").exists()) continue
+    val dxvkDir = dxvkDir(context, DXVK_VERSION)
+    if (!File(dxvkDir, "profile.json").exists()) {
         onStatus(context.getString(R.string.fw_extracting_dxvk))
-        if (!extractBundledWcp(context, "dxvk-$version.wcp", dxvkDir)) Timber.e("Failed to extract DXVK $version")
+        if (!extractBundledWcp(context, "dxvk-$DXVK_VERSION.wcp", dxvkDir)) Timber.e("Failed to extract DXVK $DXVK_VERSION")
     }
 
     ImageFsInstaller.ensureBionicLib(context, ImageFs.find(context).rootDir)
     ContentsManager(context).syncContents()
+}
+
+/**
+ * The Snapdragon 8 Elite's driver and DXVK. Both are built from patches in this project that can change while their names
+ * stay the same, so they are unpacked again when the app brings other ones. A build without them keeps what is there.
+ */
+private fun install8EliteComponents(context: Context, gpu: GpuProfile, onStatus: (String) -> Unit) {
+    fun update(asset: String, dir: File, status: String, unpack: (File) -> Boolean) {
+        val checksum = runCatching { context.assets.open("bundled_components/$asset").use(UnpackedAsset::checksum) }.getOrNull()
+        if (checksum == null || UnpackedAsset.source(dir) == checksum) return
+        onStatus(status)
+        if (!UnpackedAsset.update(dir, checksum, unpack)) Timber.e("Failed to extract $asset")
+    }
+    if (gpu.driver == ADRENO_830_DRIVER) {
+        val asset = "Turnip_v27.0.0-GN2-8elite.zip"
+        val dir = File(app.gamenative.wow.GraphicsDrivers.driversDir(context), ADRENO_830_DRIVER)
+        update(asset, dir, context.getString(R.string.fw_installing_driver, ADRENO_830_DRIVER)) {
+            FileUtils.extractZipFromAssets(context, "bundled_components/$asset", it)
+        }
+    }
+    if (gpu.dxvk == DXVK_8_ELITE_VERSION) {
+        val asset = "dxvk-$DXVK_8_ELITE_VERSION.wcp"
+        update(asset, dxvkDir(context, DXVK_8_ELITE_VERSION), context.getString(R.string.fw_extracting_dxvk)) {
+            extractBundledWcp(context, asset, it)
+        }
+    }
 }
 
 private fun installDriver(context: Context, driverName: String, assetZip: String, onStatus: (String) -> Unit) {
