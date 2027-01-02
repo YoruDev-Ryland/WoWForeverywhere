@@ -48,6 +48,14 @@ class GraphicsDriversTest {
     }
 
     @Test
+    fun acceptsTheNameOfThe8EliteDriverBuiltHere() {
+        val script = listOf("../tools", "tools").map { File(it, "turnip-8elite/build.sh") }.first { it.isFile }.readText()
+        val name = Regex(""""name": "(.+)"""").find(script)!!.groupValues[1]
+        val (result, _) = GraphicsDrivers.import(dir, zip("meta.json" to meta(name), "libvulkan_freedreno.so" to "elf"))
+        assertEquals(GraphicsDrivers.ImportResult.OK, result)
+    }
+
+    @Test
     fun acceptsADriverInsideOneFolder() {
         val (result, name) = GraphicsDrivers.import(dir, zip("pack/meta.json" to meta("Folder-driver"), "pack/libvulkan_freedreno.so" to "elf"))
         assertEquals(GraphicsDrivers.ImportResult.OK, result)

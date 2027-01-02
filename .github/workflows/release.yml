@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      LLVM_MINGW: llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
+      LLVM_MINGW_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,9 +55,6 @@ jobs:
       # The browser-login helper ships only as built here from the reviewed source, never as a committed binary.
       - name: Build the browser-login helper
         if: hashFiles('tools/wow-session-bridge/build.sh') != ''
-        env:
-          LLVM_MINGW: llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64
-          LLVM_MINGW_SHA256: 919380403de87dca3c581c2053230cd298af5e891286628ba0613b7fed370926
         run: |
           # The helper runs next to the ARM64 game, so it is an ARM64 Windows program; GCC's MinGW can't target that.
           curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
@@ -65,6 +64,27 @@ jobs:
           sh tools/wow-session-bridge/build.sh "$RUNNER_TEMP/$LLVM_MINGW/bin/aarch64-w64-mingw32-clang" \
             app/src/main/assets/wow-session-bridge.exe
           sha256sum app/src/main/assets/wow-session-bridge.exe
+
+      # The Snapdragon 8 Elite's DXVK is also built here from its source and our patch, with the same toolchain.
+      - name: Build DXVK for the Snapdragon 8 Elite
+        if: hashFiles('tools/dxvk-8elite/build.sh') != ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools meson ninja-build zstd > /dev/null
+          tools/dxvk-8elite/build.sh "$RUNNER_TEMP/$LLVM_MINGW"
+          sha256sum app/src/main/assets/bundled_components/dxvk-2.4.1-wow-aarch64-8elite.wcp
+
+      # The Snapdragon 8 Elite's Turnip driver is also built here from its source and our patch, with the Android NDK.
+      - name: Build Turnip for the Snapdragon 8 Elite
+        if: hashFiles('tools/turnip-8elite/build.sh') != ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq bison flex glslang-tools ninja-build pkg-config python3-venv > /dev/null
+          # Mesa needs a newer Meson than Ubuntu 24.04 has.
+          python3 -m venv "$RUNNER_TEMP/mesa-venv"
+          "$RUNNER_TEMP/mesa-venv/bin/pip" install -q meson==1.13.1 mako==1.4.3 markupsafe==3.0.4 pyyaml==6.0.5 packaging==26.4
+          export PYTHON="$RUNNER_TEMP/mesa-venv/bin/python"
+          NDK=$(sed -n 's/.*ndkVersion = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          tools/turnip-8elite/build.sh "$ANDROID_HOME/ndk/$NDK"
+          sha256sum app/src/main/assets/bundled_components/Turnip_v27.0.0-GN2-8elite.zip
 
       - name: Configure signing and API keys
         env:

@@ -1,0 +1,345 @@
+diff --git a/src/freedreno/ir3/ir3.h b/src/freedreno/ir3/ir3.h
+index 38cf0a3..fa43ff0 100644
+--- a/src/freedreno/ir3/ir3.h
++++ b/src/freedreno/ir3/ir3.h
+@@ -2322,6 +2322,7 @@ bool ir3_imm_const_to_preamble(struct ir3 *ir, struct ir3_shader_variant *so);
+ /* scheduling: */
+ bool ir3_sched_add_deps(struct ir3 *ir);
+ int ir3_sched(struct ir3 *ir);
++int ir3_sched_variant(struct ir3 *ir, struct ir3_shader_variant *so);
+ 
+ struct ir3_context;
+ bool ir3_postsched(struct ir3 *ir, struct ir3_shader_variant *v);
+diff --git a/src/freedreno/ir3/ir3_compiler.c b/src/freedreno/ir3/ir3_compiler.c
+index 179855a..cab2433 100644
+--- a/src/freedreno/ir3/ir3_compiler.c
++++ b/src/freedreno/ir3/ir3_compiler.c
+@@ -53,6 +53,7 @@ static const struct debug_named_value shader_debug_options[] = {
+ 
+ DEBUG_GET_ONCE_FLAGS_OPTION(ir3_shader_debug, "IR3_SHADER_DEBUG",
+                             shader_debug_options, 0)
++DEBUG_GET_ONCE_BOOL_OPTION(sched_adaptive, "TU_SCHED_ADAPTIVE", false)
+ DEBUG_GET_ONCE_OPTION(ir3_shader_override_path, "IR3_SHADER_OVERRIDE_PATH",
+                       NULL)
+ 
+@@ -214,6 +215,8 @@ static void
+ __debug_init(void)
+ {
+    ir3_shader_debug = debug_get_option_ir3_shader_debug();
++   if (debug_get_option_sched_adaptive())
++      ir3_shader_debug |= IR3_DBG_SCHED_ADAPTIVE;
+    ir3_shader_override_path =
+       __normal_user() ? debug_get_option_ir3_shader_override_path() : NULL;
+ 
+diff --git a/src/freedreno/ir3/ir3_compiler.h b/src/freedreno/ir3/ir3_compiler.h
+index d79edf5..c9b6278 100644
+--- a/src/freedreno/ir3/ir3_compiler.h
++++ b/src/freedreno/ir3/ir3_compiler.h
+@@ -333,6 +333,11 @@ enum ir3_shader_debug {
+    IR3_DBG_RAMSGS = BITFIELD_BIT(25),
+    IR3_DBG_NOALIASTEX = BITFIELD_BIT(26),
+    IR3_DBG_NOALIASRT = BITFIELD_BIT(27),
++
++   /* Set by TU_SCHED_ADAPTIVE=1. It is a debug flag because those are part of
++    * the keys of the shader caches, and it changes the generated code.
++    */
++   IR3_DBG_SCHED_ADAPTIVE = BITFIELD_BIT(28),
+ };
+ 
+ extern enum ir3_shader_debug ir3_shader_debug;
+diff --git a/src/freedreno/ir3/ir3_compiler_nir.c b/src/freedreno/ir3/ir3_compiler_nir.c
+index b4f8fbd..68b599c 100644
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -6738,7 +6738,7 @@ ir3_compile_shader_nir(struct ir3_compiler *compiler,
+    /* At this point, all the dead code should be long gone: */
+    assert(!IR3_PASS(ir, ir3_dce, so));
+ 
+-   ret = ir3_sched(ir);
++   ret = ir3_sched_variant(ir, so);
+    if (ret) {
+       DBG("SCHED failed!");
+       goto out;
+diff --git a/src/freedreno/ir3/ir3_sched.c b/src/freedreno/ir3/ir3_sched.c
+index 5fbc460..20f8ef2 100644
+--- a/src/freedreno/ir3/ir3_sched.c
++++ b/src/freedreno/ir3/ir3_sched.c
+@@ -11,6 +11,8 @@
+ 
+ #include "ir3.h"
+ #include "ir3_compiler.h"
++#include "ir3_ra.h"
++#include "ir3_shader.h"
+ 
+ #if MESA_DEBUG
+ #define SCHED_DEBUG (ir3_shader_debug & IR3_DBG_SCHEDMSGS)
+@@ -107,6 +109,10 @@ struct ir3_sched_ctx {
+     */
+    int sy_index, first_outstanding_sy_index;
+    int ss_index, first_outstanding_ss_index;
++
++   int live_regs;
++   int pressure_limit;
++   bool did_split_addr;
+ };
+ 
+ struct ir3_sched_node {
+@@ -168,6 +174,7 @@ static void sched_node_init(struct ir3_sched_ctx *ctx,
+ static void sched_node_add_dep(struct ir3_sched_ctx *ctx,
+                                struct ir3_instruction *instr,
+                                struct ir3_instruction *src, int i);
++static int live_effect(struct ir3_instruction *instr);
+ 
+ static bool
+ is_scheduled(struct ir3_instruction *instr)
+@@ -316,6 +323,7 @@ split_addr(struct ir3_sched_ctx *ctx, struct ir3_instruction **addr,
+     * guarantee progress.
+     */
+    ctx->split = new_addr;
++   ctx->did_split_addr = true;
+ 
+    return new_addr;
+ }
+@@ -395,6 +403,10 @@ schedule(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+       }
+    }
+ 
++   ctx->live_regs += live_effect(instr);
++   if (ctx->live_regs < 0)
++      ctx->live_regs = 0;
++
+    instr->flags |= IR3_INSTR_MARK;
+ 
+    di(instr, "schedule");
+@@ -736,6 +748,10 @@ should_defer(struct ir3_sched_ctx *ctx, struct ir3_instruction *instr)
+    if (ctx->sy_index - ctx->first_outstanding_sy_index >= 8 && is_sy_producer(instr))
+       return true;
+ 
++   if (ctx->pressure_limit > 0 && ctx->live_regs >= ctx->pressure_limit &&
++       (is_sy_producer(instr) || is_ss_producer(instr)))
++      return true;
++
+    if (ctx->ss_index - ctx->first_outstanding_ss_index >= 8 && is_ss_producer(instr))
+       return true;
+ 
+@@ -847,6 +863,9 @@ choose_instr_dec(struct ir3_sched_ctx *ctx, struct ir3_sched_notes *notes,
+       return chosen;
+    }
+ 
++   if (ctx->pressure_limit > 0 && defer && ctx->live_regs >= ctx->pressure_limit)
++      return NULL;
++
+    return choose_instr_inc(ctx, notes, defer, true);
+ }
+ 
+@@ -1257,6 +1276,7 @@ sched_block(struct ir3_sched_ctx *ctx, struct ir3_block *block)
+    ctx->ss_delay = 0;
+    ctx->sy_index = ctx->first_outstanding_sy_index = 0;
+    ctx->ss_index = ctx->first_outstanding_ss_index = 0;
++   ctx->live_regs = 0;
+ 
+    /* The terminator has to stay at the end. Instead of trying to set up
+     * dependencies to achieve this, it's easier to just remove it now and add it
+@@ -1350,13 +1370,14 @@ sched_block(struct ir3_sched_ctx *ctx, struct ir3_block *block)
+       list_addtail(&terminator->node, &block->instr_list);
+ }
+ 
+-int
+-ir3_sched(struct ir3 *ir)
++static int
++ir3_sched_with_limit(struct ir3 *ir, int pressure_limit, bool *did_split_addr)
+ {
+    struct ir3_sched_ctx *ctx = rzalloc(NULL, struct ir3_sched_ctx);
+ 
+    ctx->ir = ir;
+    ctx->compiler = ir->compiler;
++   ctx->pressure_limit = pressure_limit;
+ 
+    foreach_block (block, &ir->block_list) {
+       foreach_instr (instr, &block->instr_list) {
+@@ -1373,12 +1394,185 @@ ir3_sched(struct ir3 *ir)
+    }
+ 
+    int ret = ctx->error ? -1 : 0;
++   if (did_split_addr)
++      *did_split_addr = ctx->did_split_addr;
+ 
+    ralloc_free(ctx);
+ 
+    return ret;
+ }
+ 
++static unsigned
++sched_pressure_score(struct ir3_shader_variant *so,
++                     const struct ir3_pressure *p,
++                     const struct ir3_pressure *lim)
++{
++   if (p->full > lim->full || p->half > lim->half)
++      return 0;
++
++   unsigned reg_count = DIV_ROUND_UP(p->full, 2 * 4);
++   bool dbl = ir3_should_double_threadsize(so, reg_count);
++   unsigned w1 = ir3_get_reg_independent_max_waves(so, dbl);
++   unsigned w2 = ir3_get_reg_dependent_max_waves(so->compiler, so->type, reg_count, dbl);
++   return MIN2(w1, w2);
++}
++
++struct saved_block_order {
++   struct ir3_block *block;
++   struct ir3_instruction **instrs;
++   unsigned count;
++};
++
++static struct saved_block_order *
++save_ir_order(void *mem_ctx, struct ir3 *ir, unsigned *out_nblocks)
++{
++   unsigned nb = 0;
++   foreach_block (block, &ir->block_list)
++      nb++;
++   struct saved_block_order *s = rzalloc_array(mem_ctx, struct saved_block_order, nb);
++   unsigned bi = 0;
++   foreach_block (block, &ir->block_list) {
++      unsigned n = 0;
++      foreach_instr (instr, &block->instr_list)
++         n++;
++      s[bi].block = block;
++      s[bi].count = n;
++      s[bi].instrs = ralloc_array(s, struct ir3_instruction *, n);
++      unsigned i = 0;
++      foreach_instr (instr, &block->instr_list)
++         s[bi].instrs[i++] = instr;
++      bi++;
++   }
++   *out_nblocks = nb;
++   return s;
++}
++
++static void
++restore_ir_order(struct saved_block_order *s, unsigned nb)
++{
++   for (unsigned bi = 0; bi < nb; bi++) {
++      list_inithead(&s[bi].block->instr_list);
++      for (unsigned i = 0; i < s[bi].count; i++)
++         list_addtail(&s[bi].instrs[i]->node, &s[bi].block->instr_list);
++   }
++}
++
++/* split_addr() makes instructions use a copy of their address instruction. To
++ * undo that, remember which one they use.
++ */
++struct saved_addrs {
++   struct ir3_register **a0_defs, **a1_defs;
++};
++
++static struct saved_addrs
++save_addrs(void *mem_ctx, struct ir3 *ir)
++{
++   struct saved_addrs s = {
++      .a0_defs = rzalloc_array(mem_ctx, struct ir3_register *, ir->a0_users_count),
++      .a1_defs = rzalloc_array(mem_ctx, struct ir3_register *, ir->a1_users_count),
++   };
++   for (unsigned i = 0; i < ir->a0_users_count; i++) {
++      if (ir->a0_users[i] && ir->a0_users[i]->address)
++         s.a0_defs[i] = ir->a0_users[i]->address->def;
++   }
++   for (unsigned i = 0; i < ir->a1_users_count; i++) {
++      if (ir->a1_users[i] && ir->a1_users[i]->address)
++         s.a1_defs[i] = ir->a1_users[i]->address->def;
++   }
++   return s;
++}
++
++static void
++restore_addrs(const struct saved_addrs *s, struct ir3 *ir)
++{
++   for (unsigned i = 0; i < ir->a0_users_count; i++) {
++      if (s->a0_defs[i])
++         ir->a0_users[i]->address->def = s->a0_defs[i];
++   }
++   for (unsigned i = 0; i < ir->a1_users_count; i++) {
++      if (s->a1_defs[i])
++         ir->a1_users[i]->address->def = s->a1_defs[i];
++   }
++}
++
++/* Schedule as usual. If the shader then needs to spill or can't run with the
++ * maximum number of waves, schedule it again with lower and lower limits for
++ * live registers, and keep the order that allows the most waves. Shaders that
++ * already run with the maximum are left alone. Enabled by TU_SCHED_ADAPTIVE=1.
++ */
++int
++ir3_sched_variant(struct ir3 *ir, struct ir3_shader_variant *so)
++{
++   if (!(ir3_shader_debug & IR3_DBG_SCHED_ADAPTIVE) || !so)
++      return ir3_sched_with_limit(ir, 0, NULL);
++
++   void *mem_ctx = ralloc_context(NULL);
++   unsigned nb = 0;
++   struct saved_block_order *orig = save_ir_order(mem_ctx, ir, &nb);
++   struct saved_addrs addrs = save_addrs(mem_ctx, ir);
++
++   bool split0 = false;
++   int ret = ir3_sched_with_limit(ir, 0, &split0);
++   if (ret || split0) {
++      ralloc_free(mem_ctx);
++      return ret;
++   }
++
++   struct ir3_pressure lim = ir3_ra_get_reg_file_limits(so);
++   struct ir3_liveness *live = ir3_calc_liveness(mem_ctx, ir);
++   struct ir3_pressure p0;
++   ir3_calc_pressure(so, live, &p0);
++   ralloc_free(live);
++
++   unsigned best_score = sched_pressure_score(so, &p0, &lim);
++   unsigned best_full = p0.full;
++   bool max_dbl = ir3_should_double_threadsize(so, 1);
++   unsigned max_possible = ir3_get_reg_independent_max_waves(so, max_dbl);
++
++   if (best_score >= max_possible) {
++      ralloc_free(mem_ctx);
++      return 0;
++   }
++
++   struct saved_block_order *best_order = save_ir_order(mem_ctx, ir, &nb);
++
++   static const int limits[] = { 48, 44, 40, 36, 32, 28, 24, 20, 16 };
++   for (unsigned i = 0; i < ARRAY_SIZE(limits); i++) {
++      restore_ir_order(orig, nb);
++      bool split_i = false;
++      int r = ir3_sched_with_limit(ir, limits[i], &split_i);
++      if (split_i)
++         restore_addrs(&addrs, ir);
++      /* A failed attempt doesn't matter, the best order so far is valid. */
++      if (r || split_i)
++         continue;
++      struct ir3_liveness *li = ir3_calc_liveness(mem_ctx, ir);
++      struct ir3_pressure pi;
++      ir3_calc_pressure(so, li, &pi);
++      ralloc_free(li);
++      unsigned sc = sched_pressure_score(so, &pi, &lim);
++
++      if (sc > best_score || (sc == 0 && best_score == 0 && pi.full < best_full)) {
++         best_score = sc;
++         best_full = pi.full;
++         ralloc_free(best_order);
++         best_order = save_ir_order(mem_ctx, ir, &nb);
++         if (best_score >= max_possible)
++            break;
++      }
++   }
++
++   restore_ir_order(best_order, nb);
++   ralloc_free(mem_ctx);
++   return 0;
++}
++
++int
++ir3_sched(struct ir3 *ir)
++{
++   return ir3_sched_variant(ir, NULL);
++}
++
+ static unsigned
+ get_array_id(struct ir3_instruction *instr)
+ {

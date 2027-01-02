@@ -135,6 +135,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     @Override
     public void stop() {
         synchronized (lock) {
+            com.winlator.core.GameThreadPlacement.stop();
             if (pid != -1) {
                 Process.killProcess(pid);
                 Log.d("BionicProgramLauncherComponent", "Stopped process " + pid);
@@ -440,6 +441,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         File box64File = new File(rootDir, "/usr/bin/box64");
         if (box64File.exists()) {
             FileUtils.chmod(box64File, 0755);
+        }
+
+        if (container != null && "true".equals(container.getExtra(com.winlator.core.GameThreadPlacement.EXTRA))) {
+            String executable = container.getExecutablePath();
+            com.winlator.core.GameThreadPlacement.watch(executable.substring(executable.lastIndexOf('\\') + 1));
         }
 
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir != null ? workingDir : rootDir, (status) -> {

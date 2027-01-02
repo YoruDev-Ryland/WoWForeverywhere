@@ -1,6 +1,7 @@
 package app.gamenative.wow
 
 import android.content.Context
+import app.gamenative.ui.screen.wow.ADRENO_830_DRIVER
 import app.gamenative.ui.screen.wow.ADRENO_8XX_DRIVER
 import app.gamenative.ui.screen.wow.DEFAULT_DRIVER
 import app.gamenative.ui.screen.wow.GpuProfile
@@ -20,7 +21,7 @@ object GraphicsDrivers {
     const val SYSTEM = "System"
 
     /** The drivers the app ships or the device has, in the order Settings lists them. */
-    val BUILT_IN = listOf(DEFAULT_DRIVER, ADRENO_8XX_DRIVER, SYSTEM)
+    val BUILT_IN = listOf(DEFAULT_DRIVER, ADRENO_8XX_DRIVER, ADRENO_830_DRIVER, SYSTEM)
 
     enum class ImportResult { OK, NOT_A_DRIVER, NAME_TAKEN, TOO_LARGE, FAILED }
 
@@ -52,14 +53,15 @@ object GraphicsDrivers {
             Timber.w("Picked graphics driver $name isn't installed, using ${gpu.driver}")
             return gpu
         }
-        return gpu.copy(driver = name)
+        return gpu.withDriver(name)
     }
 
     /** Every driver Settings offers: the built-in ones, then the added ones by name. */
     fun list(context: Context): List<Driver> = list(driversDir(context))
 
     internal fun list(dir: File): List<Driver> {
-        val builtIn = BUILT_IN.map { Driver(it, if (it == SYSTEM) "" else meta(File(dir, it))?.optString("driverVersion").orEmpty(), added = false) }
+        // The 8 Elite's driver is only installed on that chip, so other devices don't get to pick it.
+        val builtIn = BUILT_IN.filter { it != ADRENO_830_DRIVER || isInstalled(dir, it) }.map { Driver(it, if (it == SYSTEM) "" else meta(File(dir, it))?.optString("driverVersion").orEmpty(), added = false) }
         val added = dir.listFiles().orEmpty()
             .filter { it.isDirectory && it.name !in BUILT_IN && SAFE_NAME.matches(it.name) && isInstalled(dir, it.name) }
             .sortedBy { it.name.lowercase() }
@@ -114,7 +116,7 @@ object GraphicsDrivers {
         return target.deleteRecursively()
     }
 
-    private fun isInstalled(dir: File, name: String): Boolean {
+    internal fun isInstalled(dir: File, name: String): Boolean {
         val driver = File(dir, name)
         val library = meta(driver)?.optString("libraryName").orEmpty()
         return library.isNotEmpty() && File(driver, library).isFile
