@@ -21,10 +21,27 @@ index c353380..ca8bf2f 100644
        info.usage  |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
        info.stages |= VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
 diff --git a/src/d3d11/d3d11_buffer.h b/src/d3d11/d3d11_buffer.h
-index 6b8c7fd..29f81c8 100644
+index 6b8c7fd..f46056c 100644
 --- a/src/d3d11/d3d11_buffer.h
 +++ b/src/d3d11/d3d11_buffer.h
-@@ -119,6 +119,50 @@ namespace dxvk {
+@@ -36,6 +36,16 @@ namespace dxvk {
+   };
+   
+   
++  /**
++   * \brief Identifies one copy from a GPU buffer to a staging buffer
++   */
++  struct D3D11ReadbackSource {
++    uint64_t      cookie = 0u;  ///< Unique ID of the source buffer, never reused
++    VkDeviceSize  offset = 0u;  ///< Offset within the source buffer
++    uint64_t      frame  = 0u;  ///< Frame that the copy was made in
++  };
++
++
+   class D3D11Buffer : public D3D11DeviceChild<ID3D11Buffer> {
+     static constexpr VkDeviceSize BufferSliceAlignment = 64;
+   public:
+@@ -119,6 +129,50 @@ namespace dxvk {
      
      DxvkBufferSliceHandle DiscardSlice() {
        m_mapped = m_buffer->allocSlice();
@@ -75,18 +92,54 @@ index 6b8c7fd..29f81c8 100644
        return m_mapped;
      }
  
-@@ -186,6 +230,9 @@ namespace dxvk {
+@@ -138,6 +192,33 @@ namespace dxvk {
+ 
+     void TrackSequenceNumber(uint64_t Seq) {
+       m_seq = Seq;
++      ResetReadbackSource();
++    }
++
++    /**
++     * \brief Where the contents of a staging buffer were copied from
++     *
++     * The cookie is 0 if the contents are anything
++     * other than one copy that fills the entire buffer.
++     */
++    const D3D11ReadbackSource& GetReadbackSource() const {
++      return m_readbackSource;
++    }
++
++    void SetReadbackSource(const D3D11ReadbackSource& Source) {
++      m_readbackSource = Source;
++    }
++
++    /**
++     * \brief Must be called whenever the contents may change
++     */
++    void ResetReadbackSource() {
++      m_readbackSource = D3D11ReadbackSource();
++      m_contentVersion += 1;
++    }
++
++    uint64_t GetContentVersion() const {
++      return m_contentVersion;
+     }
+ 
+     uint64_t GetSequenceNumber() {
+@@ -186,6 +267,11 @@ namespace dxvk {
      Rc<DxvkSparsePageAllocator>   m_sparseAllocator;
      DxvkBufferSliceHandle         m_mapped;
      uint64_t                      m_seq = 0ull;
 +    std::atomic<bool>             m_canShare = { true };
 +    bool                          m_isShared = false;
 +    bool                          m_isAlias  = false;
++    D3D11ReadbackSource           m_readbackSource;
++    uint64_t                      m_contentVersion = 0ull;
  
      D3D11DXGIResource             m_resource;
      D3D10Buffer                   m_d3d10;
 diff --git a/src/d3d11/d3d11_context.cpp b/src/d3d11/d3d11_context.cpp
-index ba3dd10..4f36928 100644
+index ba3dd10..44f6872 100644
 --- a/src/d3d11/d3d11_context.cpp
 +++ b/src/d3d11/d3d11_context.cpp
 @@ -1,6 +1,7 @@
@@ -111,7 +164,7 @@ index ba3dd10..4f36928 100644
      EmitCs([
        cDstSlice = buf->GetBufferSlice(DstAlignedByteOffset),
        cSrcSlice = counterView->slice()
-@@ -3867,6 +3875,36 @@ namespace dxvk {
+@@ -3867,6 +3875,39 @@ namespace dxvk {
      ByteCount = std::min(dstLength - DstOffset, ByteCount);
      ByteCount = std::min(srcLength - SrcOffset, ByteCount);
  
@@ -145,10 +198,23 @@ index ba3dd10..4f36928 100644
 +        pDstBuffer->DisableSharing();
 +    }
 +
++    if constexpr (!IsDeferred)
++      GetTypedContext()->FetchReadbacksFrom(pDstBuffer);
++
      EmitCs([
        cDstBuffer = pDstBuffer->GetBufferSlice(DstOffset, ByteCount),
        cSrcBuffer = pSrcBuffer->GetBufferSlice(SrcOffset, ByteCount)
-@@ -5120,6 +5158,15 @@ namespace dxvk {
+@@ -3891,6 +3932,9 @@ namespace dxvk {
+       GetTypedContext()->TrackBufferSequenceNumber(pDstBuffer);
+     if (pSrcBuffer->HasSequenceNumber())
+       GetTypedContext()->TrackBufferSequenceNumber(pSrcBuffer);
++
++    if constexpr (!IsDeferred)
++      GetTypedContext()->TrackReadback(pDstBuffer, pSrcBuffer, SrcOffset, ByteCount);
+   }
+ 
+ 
+@@ -5120,6 +5164,15 @@ namespace dxvk {
      const void*                             pSrcData) {
      DxvkBufferSlice bufferSlice = pDstBuffer->GetBufferSlice(Offset, Length);
  
@@ -179,7 +245,7 @@ index a3f740f..93d79c3 100644
      if (unlikely(pBuffer->GetMapMode() == D3D11_COMMON_BUFFER_MAP_MODE_NONE)) {
        Logger::err("D3D11: Cannot map a device-local buffer");
 diff --git a/src/d3d11/d3d11_context_imm.cpp b/src/d3d11/d3d11_context_imm.cpp
-index fafdcf5..5d2f289 100644
+index fafdcf5..52f9938 100644
 --- a/src/d3d11/d3d11_context_imm.cpp
 +++ b/src/d3d11/d3d11_context_imm.cpp
 @@ -1,3 +1,4 @@
@@ -207,25 +273,29 @@ index fafdcf5..5d2f289 100644
        DxvkBufferSliceHandle physSlice = pResource->GetMappedSlice();
        pMappedResource->pData      = physSlice.mapPtr;
        pMappedResource->RowPitch   = bufferSize;
-@@ -361,6 +366,9 @@ namespace dxvk {
+@@ -361,6 +366,12 @@ namespace dxvk {
        // a CPU copy from the previous buffer slice, to avoid the sync point.
        bool doInvalidatePreserve = false;
  
++      if (MapType != D3D11_MAP_READ)
++        pResource->ResetReadbackSource();
++
 +      if (unlikely(pResource->IsSharingSlice()))
 +        UnshareBuffer(pResource, true);
 +
        auto buffer = pResource->GetBuffer();
        auto sequenceNumber = pResource->GetSequenceNumber();
  
-@@ -393,10 +401,23 @@ namespace dxvk {
+@@ -393,10 +404,22 @@ namespace dxvk {
          pMappedResource->DepthPitch = bufferSize;
          return S_OK;
        } else {
-+        bool isSmallReadback = m_asyncReadback && MapType == D3D11_MAP_READ && !MapFlags
-+          && pResource->Desc()->Usage == D3D11_USAGE_STAGING
-+          && bufferSize <= MaxAsyncReadbackSize;
++        AsyncReadback* readback = nullptr;
 +
-+        if (isSmallReadback && MapReadbackAsync(pResource, pMappedResource))
++        if (MapType == D3D11_MAP_READ && !MapFlags && IsSmallReadback(pResource))
++          readback = FindReadback(pResource);
++
++        if (readback && MapReadbackAsync(pResource, *readback, pMappedResource))
 +          return S_OK;
 +
          if (!WaitForResource(buffer, sequenceNumber, MapType, MapFlags))
@@ -233,55 +303,169 @@ index fafdcf5..5d2f289 100644
  
          DxvkBufferSliceHandle physSlice = pResource->GetMappedSlice();
 +
-+        if (isSmallReadback) {
-+          auto src = reinterpret_cast<const char*>(physSlice.mapPtr);
-+          m_readbacks[bufferSize].data.assign(src, src + bufferSize);
-+        }
++        if (readback)
++          StoreReadback(*readback, pResource, pResource->GetReadbackSource().frame);
 +
          pMappedResource->pData      = physSlice.mapPtr;
          pMappedResource->RowPitch   = bufferSize;
          pMappedResource->DepthPitch = bufferSize;
-@@ -690,6 +711,75 @@ namespace dxvk {
+@@ -690,12 +713,199 @@ namespace dxvk {
    }
  
  
++  bool D3D11ImmediateContext::IsSmallReadback(
++    const D3D11Buffer*                  pResource) const {
++    return m_asyncReadback
++        && pResource->Desc()->Usage == D3D11_USAGE_STAGING
++        && pResource->Desc()->ByteWidth <= MaxAsyncReadbackSize;
++  }
++
++
++  void D3D11ImmediateContext::TrackReadback(
++          D3D11Buffer*                  pDstBuffer,
++          D3D11Buffer*                  pSrcBuffer,
++          VkDeviceSize                  SrcOffset,
++          VkDeviceSize                  ByteCount) {
++    if (likely(!IsSmallReadback(pDstBuffer))
++     || ByteCount != pDstBuffer->Desc()->ByteWidth
++     || pDstBuffer == pSrcBuffer)
++      return;
++
++    D3D11ReadbackSource source;
++    source.cookie = pSrcBuffer->GetBuffer()->cookie();
++    source.offset = SrcOffset;
++    source.frame  = m_frameId;
++
++    ReadbackKey key = { source.cookie, source.offset, ByteCount };
++    auto entry = m_readbacks.find(key);
++
++    if (entry == m_readbacks.end()) {
++      // Forget sources that have not been used in a long time
++      if (m_readbacks.size() >= MaxReadbackSources) {
++        for (auto i = m_readbacks.begin(); i != m_readbacks.end(); ) {
++          if (m_frameId - i->second.copyFrame > ReadbackSourceLifetime)
++            i = m_readbacks.erase(i);
++          else
++            i++;
++        }
++      }
++
++      if (m_readbacks.size() >= MaxReadbackSources)
++        return;
++
++      entry = m_readbacks.emplace(key, AsyncReadback()).first;
++    } else if (entry->second.copyFrame == m_frameId) {
++      // If the source is read more than once per frame, it may hold something
++      // different each time. Wait for the exact result in that case.
++      entry->second.repeatFrame = m_frameId;
++      entry->second.pending.clear();
++      entry->second.data.clear();
++    }
++
++    entry->second.copyFrame = m_frameId;
++    pDstBuffer->SetReadbackSource(source);
++  }
++
++
++  void D3D11ImmediateContext::FetchReadbacks(
++          AsyncReadback&                Readback) {
++    uint64_t executed = m_csThread.lastSequenceNumber();
++    size_t done = 0;
++
++    while (done < Readback.pending.size()) {
++      auto& entry = Readback.pending[done];
++
++      // Ignore the result if the staging buffer was used for something else
++      if (entry.buffer->GetContentVersion() == entry.version) {
++        if (entry.seq > executed || entry.buffer->GetBuffer()->isInUse(DxvkAccess::Write))
++          break;
++
++        StoreReadback(Readback, entry.buffer.ptr(), entry.frame);
++      }
++
++      done += 1;
++    }
++
++    Readback.pending.erase(Readback.pending.begin(), Readback.pending.begin() + done);
++  }
++
++
++  void D3D11ImmediateContext::FetchReadbacksFrom(
++    const D3D11Buffer*                  pBuffer) {
++    if (likely(!IsSmallReadback(pBuffer)))
++      return;
++
++    // The buffer is about to be overwritten, so this is
++    // the last chance to get any result that it still holds
++    for (auto& readback : m_readbacks) {
++      for (const auto& entry : readback.second.pending) {
++        if (entry.buffer.ptr() == pBuffer) {
++          FetchReadbacks(readback.second);
++          break;
++        }
++      }
++    }
++  }
++
++
++  void D3D11ImmediateContext::StoreReadback(
++          AsyncReadback&                Readback,
++    const D3D11Buffer*                  pBuffer,
++          uint64_t                      Frame) {
++    if (!Readback.data.empty() && Frame < Readback.dataFrame)
++      return;
++
++    auto src = reinterpret_cast<const char*>(pBuffer->GetMappedSlice().mapPtr);
++    Readback.data.assign(src, src + pBuffer->Desc()->ByteWidth);
++    Readback.dataFrame = Frame;
++  }
++
++
++  D3D11ImmediateContext::AsyncReadback* D3D11ImmediateContext::FindReadback(
++    const D3D11Buffer*                  pResource) {
++    const auto& source = pResource->GetReadbackSource();
++
++    if (!source.cookie)
++      return nullptr;
++
++    auto entry = m_readbacks.find({ source.cookie, source.offset, pResource->Desc()->ByteWidth });
++
++    if (entry == m_readbacks.end()
++     || m_frameId - entry->second.repeatFrame <= ReadbackRepeatCooldown)
++      return nullptr;
++
++    return &entry->second;
++  }
++
++
 +  bool D3D11ImmediateContext::MapReadbackAsync(
 +          D3D11Buffer*                  pResource,
++          AsyncReadback&                Readback,
 +          D3D11_MAPPED_SUBRESOURCE*     pMappedResource) {
 +    auto buffer = pResource->GetBuffer();
 +    auto sequenceNumber = pResource->GetSequenceNumber();
 +
 +    VkDeviceSize bufferSize = pResource->Desc()->ByteWidth;
 +
-+    auto& readback = m_readbacks[bufferSize];
-+    uint64_t executed = m_csThread.lastSequenceNumber();
++    // Get all results that the GPU has finished in the meantime
++    FetchReadbacks(Readback);
 +
-+    // Fetch all results that the GPU has finished in the meantime, newest last
-+    size_t done = 0;
++    // Use the regular path if the current result is ready, if there is no recent
++    // one from the same source, or if the GPU has fallen too far behind
++    bool isBusy = sequenceNumber > m_csThread.lastSequenceNumber() || buffer->isInUse(DxvkAccess::Write);
 +
-+    while (done < readback.pending.size()
-+        && readback.pending[done].seq <= executed
-+        && !readback.pending[done].buffer->isInUse(DxvkAccess::Write)) {
-+      auto src = reinterpret_cast<const char*>(readback.pending[done].mapPtr);
-+      readback.data.assign(src, src + bufferSize);
-+      done += 1;
-+    }
-+
-+    readback.pending.erase(readback.pending.begin(), readback.pending.begin() + done);
-+
-+    // Use the regular path if the current result is ready, if there is no
-+    // older one to return yet, or if the GPU has fallen too far behind
-+    bool isBusy = sequenceNumber > executed || buffer->isInUse(DxvkAccess::Write);
-+
-+    if (!isBusy || readback.data.empty() || readback.pending.size() >= MaxPendingReadbacks)
++    if (!isBusy || Readback.data.empty()
++     || m_frameId - Readback.dataFrame > MaxReadbackAge
++     || Readback.pending.size() >= MaxPendingReadbacks)
 +      return false;
 +
-+    readback.pending.push_back({ buffer, pResource->GetMappedSlice().mapPtr, sequenceNumber });
++    Readback.pending.push_back({ pResource, sequenceNumber,
++      pResource->GetContentVersion(), pResource->GetReadbackSource().frame });
 +
 +    // Hand out a copy, since the application may still read
 +    // from it when the next result comes in
-+    auto& out = readback.out[readback.next++ % readback.out.size()];
-+    out = readback.data;
++    auto& out = Readback.out[Readback.next++ % Readback.out.size()];
++    out = Readback.data;
 +
 +    ConsiderFlush(GpuFlushType::ImplicitWeakHint);
 +
@@ -317,7 +501,15 @@ index fafdcf5..5d2f289 100644
    void D3D11ImmediateContext::UpdateMappedBuffer(
            D3D11Buffer*                  pDstBuffer,
            UINT                          Offset,
-@@ -708,6 +798,9 @@ namespace dxvk {
+           UINT                          Length,
+     const void*                         pSrcData,
+           UINT                          CopyFlags) {
++    pDstBuffer->ResetReadbackSource();
++
+     DxvkBufferSliceHandle slice;
+ 
+     if (likely(CopyFlags != D3D11_COPY_NO_OVERWRITE)) {
+@@ -708,6 +918,9 @@ namespace dxvk {
          ctx->invalidateBuffer(cBuffer, cBufferSlice);
        });
      } else {
@@ -327,8 +519,17 @@ index fafdcf5..5d2f289 100644
        slice = pDstBuffer->GetMappedSlice();
      }
  
+@@ -833,6 +1046,8 @@ namespace dxvk {
+   void D3D11ImmediateContext::EndFrame() {
+     D3D10DeviceLock lock = LockContext();
+ 
++    m_frameId += 1;
++
+     EmitCs<false>([] (DxvkContext* ctx) {
+       ctx->endFrame();
+     });
 diff --git a/src/d3d11/d3d11_context_imm.h b/src/d3d11/d3d11_context_imm.h
-index 3e68325..90bd2a8 100644
+index 3e68325..9b83586 100644
 --- a/src/d3d11/d3d11_context_imm.h
 +++ b/src/d3d11/d3d11_context_imm.h
 @@ -1,5 +1,9 @@
@@ -341,42 +542,96 @@ index 3e68325..90bd2a8 100644
  #include "../util/util_time.h"
  
  #include "../util/sync/sync_signal.h"
-@@ -117,6 +121,29 @@ namespace dxvk {
+@@ -117,6 +121,59 @@ namespace dxvk {
      D3D11VideoContext       m_videoContext;
  
      Com<D3D11DeviceContextState, false> m_stateObject;
 +
 +    // Small staging buffers that the application reads right after copying
 +    // to them. Waiting for the result makes CPU and GPU take turns, so the
-+    // most recent finished result of the same size is returned instead.
-+    // Enabled with DXVK_ASYNC_READBACK=1, results may be a few frames old.
-+    static constexpr VkDeviceSize MaxAsyncReadbackSize = 256;
-+    static constexpr size_t       MaxPendingReadbacks  = 8;
++    // most recent finished result that was copied from the same place in the
++    // same buffer is returned instead, if it is at most MaxReadbackAge frames
++    // old. Enabled with DXVK_ASYNC_READBACK=1.
++    static constexpr VkDeviceSize MaxAsyncReadbackSize    = 256;
++    static constexpr size_t       MaxPendingReadbacks     = 8;
++    static constexpr size_t       MaxReadbackSources      = 64;
++    static constexpr uint64_t     MaxReadbackAge          = 8;
++    static constexpr uint64_t     ReadbackRepeatCooldown  = 16;
++    static constexpr uint64_t     ReadbackSourceLifetime  = 256;
++
++    struct ReadbackKey {
++      uint64_t      cookie;
++      VkDeviceSize  offset;
++      VkDeviceSize  size;
++
++      bool eq(const ReadbackKey& other) const {
++        return cookie == other.cookie && offset == other.offset && size == other.size;
++      }
++
++      size_t hash() const {
++        DxvkHashState hash;
++        hash.add(size_t(cookie));
++        hash.add(size_t(offset));
++        hash.add(size_t(size));
++        return hash;
++      }
++    };
 +
 +    struct PendingReadback {
-+      Rc<DxvkBuffer>  buffer;
-+      void*           mapPtr;
-+      uint64_t        seq;
++      Com<D3D11Buffer, false> buffer;
++      uint64_t                seq;
++      uint64_t                version;
++      uint64_t                frame;
 +    };
 +
 +    struct AsyncReadback {
 +      std::vector<PendingReadback>      pending;
 +      std::vector<char>                 data;
++      uint64_t                          dataFrame   = 0u;
++      uint64_t                          copyFrame   = 0u;
++      uint64_t                          repeatFrame = 0u;
 +      std::array<std::vector<char>, 4>  out;
 +      uint32_t                          next = 0u;
 +    };
 +
-+    bool m_asyncReadback = false;
-+    std::unordered_map<VkDeviceSize, AsyncReadback> m_readbacks;
++    bool      m_asyncReadback = false;
++    // Starts high enough that frame 0 always counts as long ago
++    uint64_t  m_frameId       = 1024u;
++
++    std::unordered_map<ReadbackKey, AsyncReadback, DxvkHash, DxvkEq> m_readbacks;
      
      HRESULT MapBuffer(
              D3D11Buffer*                pResource,
-@@ -144,6 +171,14 @@ namespace dxvk {
+@@ -144,6 +201,38 @@ namespace dxvk {
              UINT                        Subresource,
        const D3D11_COMMON_TEXTURE_REGION* pRegion);
  
++    bool IsSmallReadback(
++      const D3D11Buffer*                  pResource) const;
++
++    void TrackReadback(
++            D3D11Buffer*                  pDstBuffer,
++            D3D11Buffer*                  pSrcBuffer,
++            VkDeviceSize                  SrcOffset,
++            VkDeviceSize                  ByteCount);
++
++    void FetchReadbacks(
++            AsyncReadback&                Readback);
++
++    void FetchReadbacksFrom(
++      const D3D11Buffer*                  pBuffer);
++
++    void StoreReadback(
++            AsyncReadback&                Readback,
++      const D3D11Buffer*                  pBuffer,
++            uint64_t                      Frame);
++
++    AsyncReadback* FindReadback(
++      const D3D11Buffer*                  pResource);
++
 +    bool MapReadbackAsync(
 +            D3D11Buffer*                  pResource,
++            AsyncReadback&                Readback,
 +            D3D11_MAPPED_SUBRESOURCE*     pMappedResource);
 +
 +    void UnshareBuffer(
