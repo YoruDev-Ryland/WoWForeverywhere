@@ -347,6 +347,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (new File(dnsV4MappedPath).exists()) {
             ld_preload += ":" + dnsV4MappedPath;
         }
+        // Wine can close a descriptor that a FILE* owns, which Android answers by aborting the process.
+        String wineFdsanPath = context.getApplicationInfo().nativeLibraryDir + "/libwine_fdsan.so";
+        if (new File(wineFdsanPath).exists()) {
+            ld_preload += ":" + wineFdsanPath;
+        }
         if (replacePath != null) ld_preload += ":" + replacePath;
 
         envVars.put("LD_PRELOAD", ld_preload);
