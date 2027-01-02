@@ -8,34 +8,66 @@ static void test_config(void) {
         "54321\n000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n";
     unsigned short port = 0;
     unsigned char nonce[BRIDGE_NONCE_SIZE] = {0};
-    assert(bridge_parse_config(valid, sizeof(valid) - 1, &port, nonce));
+    char account[BRIDGE_ACCOUNT_LIMIT + 1] = "stale";
+    assert(bridge_parse_config(valid, sizeof(valid) - 1, &port, nonce, account));
     assert(port == 54321);
+    assert(!*account);
     for (size_t i = 0; i < sizeof(nonce); i++) assert(nonce[i] == i);
     for (size_t length = 0; length < sizeof(valid) - 1; length++)
-        assert(!bridge_parse_config(valid, length, &port, nonce));
-    assert(!bridge_parse_config(valid, sizeof(valid), &port, nonce));
+        assert(!bridge_parse_config(valid, length, &port, nonce, account));
+    assert(!bridge_parse_config(valid, sizeof(valid), &port, nonce, account));
     unsigned char malformed[sizeof(valid)];
     memcpy(malformed, valid, sizeof(valid));
     malformed[0] = 'x';
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     memcpy(malformed, valid, sizeof(valid));
     memcpy(malformed, "65536", 5);
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     memcpy(malformed, "00000", 5);
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     memcpy(malformed, valid, sizeof(valid));
     malformed[10] = 'g';
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     memcpy(malformed, valid, sizeof(valid));
     malformed[sizeof(valid) - 2] = '\r';
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     /* A malformed input must not partially replace the caller's output. */
     port = 9000;
     memset(nonce, 0xa5, sizeof(nonce));
-    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce));
+    assert(!bridge_parse_config(malformed, sizeof(valid) - 1, &port, nonce, account));
     assert(port == 9000);
     for (size_t i = 0; i < sizeof(nonce); i++) assert(nonce[i] == 0xa5);
-    assert(!bridge_parse_config(NULL, 71, &port, nonce));
+    assert(!bridge_parse_config(NULL, 71, &port, nonce, account));
+}
+
+static int parse_account(const char *line, size_t length, char account[BRIDGE_ACCOUNT_LIMIT + 1]) {
+    unsigned char bytes[512] = "1\n000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n";
+    unsigned char nonce[BRIDGE_NONCE_SIZE];
+    unsigned short port;
+    size_t used = strlen((const char *)bytes);
+    memcpy(bytes + used, line, length);
+    return bridge_parse_config(bytes, used + length, &port, nonce, account);
+}
+
+static void test_account(void) {
+    char account[BRIDGE_ACCOUNT_LIMIT + 1] = "", line[BRIDGE_ACCOUNT_LIMIT + 2];
+    assert(parse_account("WoW1\n", 5, account) && !strcmp(account, "WoW1"));
+    assert(parse_account("My Account\n", 11, account) && !strcmp(account, "My Account"));
+    assert(parse_account("J\xc3\xb6rg\n", 6, account) && !strcmp(account, "J\xc3\xb6rg"));
+    memset(line, 'x', sizeof(line));
+    line[BRIDGE_ACCOUNT_LIMIT] = '\n';
+    assert(parse_account(line, BRIDGE_ACCOUNT_LIMIT + 1, account) && strlen(account) == BRIDGE_ACCOUNT_LIMIT);
+    /* Empty, unterminated, oversized and multi-line names leave the caller's output alone. */
+    strcpy(account, "kept");
+    line[BRIDGE_ACCOUNT_LIMIT] = 'x';
+    line[BRIDGE_ACCOUNT_LIMIT + 1] = '\n';
+    assert(!parse_account(line, sizeof(line), account));
+    assert(!parse_account("\n", 1, account));
+    assert(!parse_account("WoW1", 4, account));
+    assert(!parse_account("WoW1\nWoW2\n", 10, account));
+    assert(!parse_account("WoW1\r\n", 6, account));
+    assert(!parse_account("Wo\0W1\n", 6, account));
+    assert(!strcmp(account, "kept"));
 }
 
 static void test_frames_and_tokens(void) {
@@ -96,6 +128,7 @@ static void test_arguments(void) {
 
 int main(void) {
     test_config();
+    test_account();
     test_frames_and_tokens();
     test_arguments();
     puts("Session bridge protocol tests passed");

@@ -40,7 +40,11 @@ int wmain(int argc, WCHAR **argv) {
         long long age = (long long)time(NULL) - _strtoi64(timestamp, NULL, 10);
         if (age < 0 || age > 60) return 9;
         size = sizeof(buffer);
-        if (RegQueryValueExA(key, "GAME_ACCOUNT", NULL, NULL, buffer, &size) != ERROR_FILE_NOT_FOUND) return 10;
+        status = RegQueryValueExW(key, L"GAME_ACCOUNT", NULL, &kind, buffer, &size);
+        if (!wcscmp(argv[1], L"--validate-account")) {
+            const WCHAR chosen[] = L"J\x00f6rg 1";
+            if (status || kind != REG_SZ || size != sizeof(chosen) || memcmp(buffer, chosen, size)) return 10;
+        } else if (status != ERROR_FILE_NOT_FOUND) return 10;
         size = sizeof(buffer);
         if (RegQueryValueExA(key, "REGION", NULL, NULL, buffer, &size) != ERROR_FILE_NOT_FOUND) return 11;
         RegCloseKey(key);

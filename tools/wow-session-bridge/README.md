@@ -14,7 +14,8 @@ authenticate or run the game.
 ## Local protocol
 
 The private bootstrap file contains an ASCII decimal port, LF, a 64-character hex
-nonce, and LF. It is opened exclusively and deleted when read. The helper only
+nonce, and LF. When a WoW account is chosen in the launcher, its name (UTF-8, up to
+256 bytes, no control characters) and LF follow. It is opened exclusively and deleted when read. The helper only
 connects to `127.0.0.1`; no remote host is accepted. The launcher must already be
 listening before starting the helper.
 
@@ -30,11 +31,13 @@ listening before starting the helper.
 4. Helper writes `WEB_TOKEN` as DPAPI-protected `REG_BINARY` and `ACCOUNT_TS` as a
    Unix timestamp string under
    `HKCU\Software\Blizzard Entertainment\Battle.net\Launch Options\WoW`.
-   Stale `GAME_ACCOUNT` and `REGION` values are removed, allowing account choice.
+   A chosen WoW account is written as `GAME_ACCOUNT` (`REG_SZ`), so the game logs into
+   it without asking. Without one a stale `GAME_ACCOUNT` is removed and the game asks.
+   A stale `REGION` is removed.
 5. It refuses to launch when `login.txt` exists beside the game, starts the child
    directly in its directory, sends the framed ASCII message `STARTED`, and closes
    the socket. Authenticated failures send only `ERROR:<stage>`, never credentials.
-6. On normal child exit or a handoff error it removes its token/timestamp. Abrupt
+6. On normal child exit or a handoff error it removes its token, timestamp and account name. Abrupt
    termination can leave DPAPI-protected registry state; no plaintext token is
    written to a file, log, process argument, or environment variable.
 

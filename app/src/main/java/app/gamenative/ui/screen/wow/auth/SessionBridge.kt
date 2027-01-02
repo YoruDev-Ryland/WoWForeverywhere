@@ -10,13 +10,17 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-/** A private launch capability authenticates both ends before any credential crosses loopback. */
-internal class SessionBridge : Closeable {
+/**
+ * A private launch capability authenticates both ends before any credential crosses loopback.
+ * [gameAccount] is the WoW account to log into, or null to let the game ask.
+ */
+internal class SessionBridge(private val gameAccount: String? = null) : Closeable {
     private val listener = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply {
         soTimeout = 180_000
     }
     private val nonce = ByteArray(32).also { SecureRandom().nextBytes(it) }
-    val config: String get() = "${listener.localPort}\n${nonce.joinToString("") { "%02x".format(it) }}\n"
+    val config: String get() = "${listener.localPort}\n${nonce.joinToString("") { "%02x".format(it) }}\n" +
+        gameAccount?.let { "$it\n" }.orEmpty()
     @Volatile private var candidate: Socket? = null
     @Volatile private var closed = false
 

@@ -9,23 +9,32 @@ static int hex_digit(unsigned char c) {
 }
 
 int bridge_parse_config(const unsigned char *bytes, size_t length,
-                        unsigned short *port, unsigned char nonce[BRIDGE_NONCE_SIZE]) {
-    size_t i = 0;
+                        unsigned short *port, unsigned char nonce[BRIDGE_NONCE_SIZE],
+                        char account[BRIDGE_ACCOUNT_LIMIT + 1]) {
+    size_t i = 0, account_length = 0;
     unsigned int parsed_port = 0;
     unsigned char parsed_nonce[BRIDGE_NONCE_SIZE];
-    if (!bytes || !port || !nonce || length < 67 || length > 71) return 0;
+    if (!bytes || !port || !nonce || !account || length < 67) return 0;
     while (i < length && bytes[i] != '\n') {
         if (i == 5 || bytes[i] < '0' || bytes[i] > '9') return 0;
         parsed_port = parsed_port * 10 + (unsigned int)(bytes[i++] - '0');
     }
-    if (!i || parsed_port == 0 || parsed_port > 65535 || i + 66 != length) return 0;
+    if (!i || parsed_port == 0 || parsed_port > 65535 || length < i + 66) return 0;
     i++;
     for (size_t n = 0; n < BRIDGE_NONCE_SIZE; n++) {
         int high = hex_digit(bytes[i++]), low = hex_digit(bytes[i++]);
         if (high < 0 || low < 0) return 0;
         parsed_nonce[n] = (unsigned char)((high << 4) | low);
     }
-    if (bytes[i] != '\n') return 0;
+    if (bytes[i++] != '\n') return 0;
+    if (i < length) {
+        account_length = length - i - 1;
+        if (!account_length || account_length > BRIDGE_ACCOUNT_LIMIT || bytes[length - 1] != '\n') return 0;
+        for (size_t n = 0; n < account_length; n++)
+            if (bytes[i + n] < 32 || bytes[i + n] == 127) return 0;
+    }
+    memcpy(account, bytes + i, account_length);
+    account[account_length] = 0;
     *port = (unsigned short)parsed_port;
     memcpy(nonce, parsed_nonce, sizeof(parsed_nonce));
     memset(parsed_nonce, 0, sizeof(parsed_nonce));

@@ -9,9 +9,13 @@
 #define BRIDGE_TOKEN_LIMIT 2048
 #define BRIDGE_DEVICE_LIMIT 4096
 #define BRIDGE_COMMAND_LIMIT 32768
+#define BRIDGE_ACCOUNT_LIMIT 256
 
+/* The port, the nonce and optionally the WoW account to play, one per line. Without the third line
+ * account is empty. */
 int bridge_parse_config(const unsigned char *bytes, size_t length,
-                        unsigned short *port, unsigned char nonce[BRIDGE_NONCE_SIZE]);
+                        unsigned short *port, unsigned char nonce[BRIDGE_NONCE_SIZE],
+                        char account[BRIDGE_ACCOUNT_LIMIT + 1]);
 int bridge_printable_token(const unsigned char *bytes, size_t length);
 int bridge_equal_nonce(const unsigned char a[BRIDGE_NONCE_SIZE],
                        const unsigned char b[BRIDGE_NONCE_SIZE]);

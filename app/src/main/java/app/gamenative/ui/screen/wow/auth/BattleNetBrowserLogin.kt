@@ -16,6 +16,7 @@ import app.gamenative.ui.screen.wow.configPortal
 import app.gamenative.ui.screen.wow.installLocale
 import app.gamenative.ui.screen.wow.installPortal
 import app.gamenative.wow.product.BuildInfo
+import app.gamenative.wow.product.GameAccounts
 import app.gamenative.wow.product.WowProduct
 import app.gamenative.wow.product.detectProduct
 import com.winlator.container.Container
@@ -103,10 +104,12 @@ internal object BattleNetBrowserLogin {
         // The prefix is in Android's app-private directory, never shared game storage.
         val helper = File(directory, ASSET)
         context.assets.open(ASSET).use { input -> helper.outputStream().use { input.copyTo(it) } }
-        val bridge = SessionBridge()
+        // Config.wtf's accountList only works with a saved login: with a launcher session the game reads the choice
+        // from the registry, where the helper writes it.
+        val bridge = SessionBridge(GameAccounts.chosen)
         val request = File(directory, "request-${UUID.randomUUID()}.txt")
         try {
-            request.writeText(bridge.config, Charsets.US_ASCII)
+            request.writeText(bridge.config)
             request.setReadable(false, false)
             request.setWritable(false, false)
             check(request.setReadable(true, true) && request.setWritable(true, true)) {
