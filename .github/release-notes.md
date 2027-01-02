@@ -1,12 +1,11 @@
-Manage your addons in DroidDeck's copy of the game.
-
-## Added
-
-- **Addon manager mode works with DroidDeck.** When you choose the addons folder, open the side menu in the folder picker, choose **DroidDeck**, go to the game's `Interface/AddOns` folder and tap **Use this folder**. If you picked that folder in an earlier version, pick it again. Thanks @jmworkscz for reporting and testing (#116).
+Fixes for the game closing right after launch and for addons disappearing after a failed update.
 
 ## Fixed
 
-- **An addons folder the app can't write to is refused when you pick it,** instead of every install failing later (#116).
+- **The game no longer closes a few seconds after launch** on devices where Android stopped it for closing a file twice. Thanks @grutamu (#119, #120).
+- **A failed addon update no longer makes the addon disappear.** If Android won't let the app move an addon folder, it copies it instead. If the update still fails, your old version is put back. Addons an earlier update left hidden come back when you open the addon list. Thanks @gameovermang for the report (#118).
+- **The browser login uses the WoW account you picked in Account.** Thanks @grutamu (#121).
+- **Less work in the background when the FPS limit is on,** and it stops when you quit the game. Thanks @grutamu (#123).
 
 ## Install
 
